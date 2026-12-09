@@ -688,8 +688,9 @@ the same class versions; upgrading one means upgrading the other.</p>
 <pre lang="text" class="notranslate"><code class="notranslate">mvn verify
 </code></pre>
 <p dir="auto">The build runs the tests, Checkstyle, PMD, SpotBugs, and a JaCoCo coverage floor (90% line, 85%<br>
-branch). CI also scores fast-crap with itself at threshold 6. How the project is planned and<br>
-built is described in <a href="https://github.com/konnekde/fast-crap/blob/main/CLAUDE.md"><code class="notranslate">CLAUDE.md</code></a> and <a href="https://github.com/konnekde/fast-crap/blob/main/agents/"><code class="notranslate">agents/</code></a>.</p>
+branch). CI also scores fast-crap with itself at threshold 6 and scans the full git history for<br>
+secrets with gitleaks. How the project is planned and built is described in<br>
+<a href="https://github.com/konnekde/fast-crap/blob/main/CLAUDE.md"><code class="notranslate">CLAUDE.md</code></a> and <a href="https://github.com/konnekde/fast-crap/blob/main/agents/"><code class="notranslate">agents/</code></a>.</p>
 <h2 dir="auto" id="user-content-license">License</h2>
 <p dir="auto">Apache License 2.0.</p>
         </article>
