@@ -24,8 +24,11 @@ jobs:
       - name: Test the render script
         run: python3 -m unittest discover -s scripts
 
-      # No token here: the Markdown API works unauthenticated (60 requests/hour, one used per project).
+      # The GitHub API allows 60 unauthenticated calls an hour per runner IP, shared with other users; the token
+      # raises that limit. The script only fetches and escapes the README, it never runs anything from it.
       - name: Render projects
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/render_project.py fast-crap konnekde/fast-crap \
             --tagline "CRAP metric for Java 21+" \
@@ -38,7 +41,7 @@ jobs:
       - name: Link the footer version
         run: python3 scripts/footer_version.py
 
-      # Only what the scripts write is staged; the token is handed to the push alone.
+      # Only what the scripts write is staged; besides the render, only the push gets the token.
       - name: Commit and push changes
         id: push
         env:

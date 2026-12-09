@@ -315,9 +315,12 @@ class Workflow(unittest.TestCase):
         self.assertRegex(self.workflow, r"uses: actions/checkout@[0-9a-f]{40} # v4\.\d+\.\d+")
         self.assertIn("persist-credentials: false", self.workflow)
 
-    def test_the_token_reaches_only_the_push(self):
-        render = self.workflow[self.workflow.index("Render projects"):self.workflow.index("Commit")]
-        self.assertNotIn("GITHUB_TOKEN", render)
+    def test_the_token_reaches_only_the_render_and_the_push(self):
+        render = self.workflow[self.workflow.index("name: Render projects"):self.workflow.index("name: Link")]
+        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", render)
+        footer = self.workflow[self.workflow.index("name: Link"):self.workflow.index("name: Commit")]
+        self.assertNotIn("github.token", footer)
+        self.assertEqual(2, self.workflow.count("${{ github.token }}"))
         self.assertIn('git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main', self.workflow)
 
     def test_only_generated_paths_are_staged(self):
