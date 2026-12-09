@@ -178,6 +178,16 @@ class FactBox(unittest.TestCase):
         self.assertIn('.facts li + li::before { content: "·"; content: "·" / ""; ', css)
 
 
+class LlmsTxt(unittest.TestCase):
+    def test_lists_the_project_its_raw_readme_and_the_maven_coordinates(self):
+        text = read("llms.txt")
+        self.assertTrue(text.startswith("# konnek open source\n\n> "))
+        self.assertIn("\n## Projects\n", text)
+        self.assertIn("- [fast-crap](https://konnek.tech/fast-crap/): CRAP metric for Java 21+, CLI and Maven plugin, crap4j alternative", text)
+        self.assertIn("https://raw.githubusercontent.com/konnekde/fast-crap/main/README.md", text)
+        self.assertIn("tech.konnek.fast-crap", text)
+
+
 class Stylesheet(unittest.TestCase):
     def test_focus_ring_is_an_outline_white_on_dark_bands(self):
         css = read("style.css")

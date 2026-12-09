@@ -1,0 +1,9 @@
+# konnek open source
+
+> Open source integrations, tools and AI skills from konnek, shared at https://konnek.tech and on GitHub (https://github.com/konnekde).
+
+## Projects
+
+- [fast-crap](https://konnek.tech/fast-crap/): CRAP metric for Java 21+, CLI and Maven plugin, crap4j alternative
+- [fast-crap README (Markdown)](https://raw.githubusercontent.com/konnekde/fast-crap/main/README.md): the full documentation as plain Markdown
+- Maven coordinates: group `tech.konnek.fast-crap`, plugin artifact `fast-crap-maven-plugin` on Maven Central
