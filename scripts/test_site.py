@@ -241,6 +241,35 @@ class ProjectPageHeader(unittest.TestCase):
                       read(".github/workflows/render-projects.yml"))
 
 
+class StartPageHeader(unittest.TestCase):
+    DESCRIPTION = ("Open source integrations, tools and AI skills from konnek, starting with fast-crap, "
+                   "the CRAP metric for Java 21+ (CLI and Maven plugin).")
+    TITLE = "konnek open source \u2013 integrations, tools and AI skills"
+
+    def test_title_h1_and_product_line(self):
+        page = read("index.html")
+        self.assertIn(f"<title>{self.TITLE}</title>", page)
+        self.assertIn(f'<meta property="og:title" content="{self.TITLE}">', page)
+        self.assertIn(f'<meta name="twitter:title" content="{self.TITLE}">', page)
+        hero = re.search(r'<header class="hero">.*?</header>', page, re.S).group(0)
+        self.assertIn("<h1>konnek open source</h1>", hero)
+        self.assertRegex(hero, r'<h1>.*?</h1>\s*<p class="hero-subtitle"><span class="brand">konnek</span> connects the tools your business already uses\.</p>')
+
+    def test_descriptions_mention_fast_crap_and_stay_short(self):
+        page = read("index.html")
+        for tag in ('<meta name="description" content="', '<meta property="og:description" content="', '<meta name="twitter:description" content="'):
+            self.assertIn(tag + self.DESCRIPTION + '">', page)
+        self.assertLessEqual(len(self.DESCRIPTION), 160)
+
+    def test_closing_band_is_timeless_and_has_two_buttons(self):
+        band = re.search(r'<section class="dot-band">.*?</section>', read("index.html"), re.S).group(0)
+        self.assertIn("<h2>Projects you can use today</h2>", band)
+        self.assertNotIn("first", band.lower())
+        self.assertEqual(['<a class="btn btn-primary" href="#projects">Projects</a>',
+                          '<a class="btn btn-secondary" href="https://github.com/konnekde">GitHub</a>'],
+                         re.findall(r'<a class="btn[^>]*>[^<]*</a>', band))
+
+
 class StartPageProjects(unittest.TestCase):
     def test_project_card_is_linked_from_its_heading_in_a_capped_grid(self):
         page = read("index.html")
