@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-yBFJx6omL4nUFaCTC0//qLl76bqhJWhYJn56LTYHCYA='; connect-src https://api.github.com; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>konnek open source</title>
   <meta name="description" content="konnek connects the tools small European businesses already use. Here we share integrations, tools and skills we build along the way.">
   <link rel="canonical" href="https://konnek.tech/">
@@ -56,9 +57,10 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <nav class="nav" aria-label="Main">
     <div class="container">
-      <a class="logo" href="https://konnek.de" aria-label="konnek.de">
+      <a class="logo" href="https://konnek.tech/" aria-label="konnek open source home">
         <svg width="136" height="50" viewBox="0 0 136.432 49.88" aria-hidden="true">
           <rect x="0" y="43.56" width="132.432" height="2" rx="1" fill="#ff7a59"></rect>
           <text x="0" y="37.8" font-family="'Space Grotesk', sans-serif" font-weight="400" font-size="36" letter-spacing="1.2" fill="#1b1b1b">konnek</text>
@@ -89,7 +91,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="main">
     <section class="section" id="mission">
       <div class="container">
         <div class="section-header">
@@ -145,12 +147,12 @@
           <span class="section-label">Projects</span>
           <h2>What we have shared so far</h2>
         </div>
-        <div class="grid">
+        <div class="grid grid-projects">
           <article class="card">
             <span class="card-num">Tool</span>
-            <h3>fast-crap</h3>
+            <h3><a href="fast-crap/">fast-crap</a></h3>
             <p>The CRAP metric for Java 21+ and a crap4j alternative: scores every method by cyclomatic complexity and missing JaCoCo test coverage, as a command-line jar and a Maven plugin.</p>
-            <p><a href="fast-crap/">Read more</a> &middot; <a href="https://github.com/konnekde/fast-crap">GitHub</a></p>
+            <p><a href="fast-crap/">Read about fast-crap</a> &middot; <a href="https://github.com/konnekde/fast-crap">GitHub</a></p>
           </article>
         </div>
       </div>
@@ -190,20 +192,20 @@
         <span class="section-label">Credits</span>
         <h2 id="credits-title">Built on open source</h2>
         <p class="section-text">This page is set in two typefaces released under the SIL Open Font License 1.1, self-hosted from this repository.</p>
-        <table class="credits-table">
-          <thead><tr><th scope="col">Font</th><th scope="col">Used for</th><th scope="col">Authors</th><th scope="col">License</th></tr></thead>
-          <tbody>
-            <tr>
-              <td class="font-sg">Space Grotesk</td>
-              <td>Headings and wordmark</td>
-              <td><a href="https://github.com/floriankarsten/space-grotesk">The Space Grotesk Project Authors</a></td>
-              <td><a href="fonts/OFL-SpaceGrotesk.txt">OFL 1.1</a></td>
+        <table class="credits-table" role="table">
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Font</th><th role="columnheader" scope="col">Used for</th><th role="columnheader" scope="col">Authors</th><th role="columnheader" scope="col">License</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row">
+              <td role="cell" class="font-sg">Space Grotesk</td>
+              <td role="cell">Headings and wordmark</td>
+              <td role="cell"><a href="https://github.com/floriankarsten/space-grotesk">The Space Grotesk Project Authors</a></td>
+              <td role="cell"><a href="fonts/OFL-SpaceGrotesk.txt">OFL 1.1</a></td>
             </tr>
-            <tr>
-              <td class="font-outfit">Outfit</td>
-              <td>Body text</td>
-              <td><a href="https://github.com/Outfitio/Outfit-Fonts">The Outfit Project Authors</a></td>
-              <td><a href="fonts/OFL-Outfit.txt">OFL 1.1</a></td>
+            <tr role="row">
+              <td role="cell" class="font-outfit">Outfit</td>
+              <td role="cell">Body text</td>
+              <td role="cell"><a href="https://github.com/Outfitio/Outfit-Fonts">The Outfit Project Authors</a></td>
+              <td role="cell"><a href="fonts/OFL-Outfit.txt">OFL 1.1</a></td>
             </tr>
           </tbody>
         </table>
@@ -214,10 +216,11 @@
   <footer class="footer">
     <div class="container">
       <div class="footer-links">
+        <a href="https://konnek.tech/">Open source home</a>
         <a href="https://konnek.de">konnek.de</a>
         <a href="https://github.com/konnekde">GitHub</a>
         <a href="mailto:info@konnek.de">info@konnek.de</a>
-        <a href="impressum_imprint.html">Impressum/Imprint</a>
+        <a href="impressum_imprint.html"><span lang="de">Impressum</span>/Imprint</a>
       </div>
       <span class="footer-copy">konnek open source <a id="version" class="footer-version" hidden></a></span>
     </div>
@@ -235,6 +238,7 @@
         const el = document.getElementById('version');
         el.textContent = sha.slice(0, 7);
         el.href = url;
+        el.setAttribute('aria-label', `Commit ${sha.slice(0, 7)}`);
         el.title = `Commit ${sha} (${commit.committer.date.slice(0, 10)})`;
         el.hidden = false;
       } catch (_) { /* offline or rate-limited: no version shown */ }

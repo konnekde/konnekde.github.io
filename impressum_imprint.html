@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; connect-src https://api.github.com; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Impressum | konnek open source</title>
   <meta name="description" content="Impressum der konnek GbR, Pflichtangaben nach § 5 DDG.">
   <meta name="robots" content="noindex">
@@ -11,10 +12,11 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <!-- Content mirrors konnek.de's imprint (konnek-website: src/i18n/{de,en}.json -> imprint.site). Keep in sync. Deliberate difference: e-mail info@konnek.de instead of konnek@posteo.eu. -->
   <nav class="nav" aria-label="Main">
     <div class="container">
-      <a class="logo" href="https://konnek.de" aria-label="konnek.de">
+      <a class="logo" href="https://konnek.tech/" aria-label="konnek open source home">
         <svg width="136" height="50" viewBox="0 0 136.432 49.88" aria-hidden="true">
           <rect x="0" y="43.56" width="132.432" height="2" rx="1" fill="#ff7a59"></rect>
           <text x="0" y="37.8" font-family="'Space Grotesk', sans-serif" font-weight="400" font-size="36" letter-spacing="1.2" fill="#1b1b1b">konnek</text>
@@ -29,7 +31,7 @@
     </div>
   </nav>
 
-  <main class="legal">
+  <main class="legal" id="main">
     <div class="container">
       <span class="section-label">Rechtliches</span>
       <h1>Impressum</h1>
@@ -79,10 +81,11 @@
   <footer class="footer">
     <div class="container">
       <div class="footer-links">
+        <a href="https://konnek.tech/">Open source home</a>
         <a href="https://konnek.de">konnek.de</a>
         <a href="https://github.com/konnekde">GitHub</a>
         <a href="mailto:info@konnek.de">info@konnek.de</a>
-        <a href="impressum_imprint.html">Impressum/Imprint</a>
+        <a href="impressum_imprint.html"><span lang="de">Impressum</span>/Imprint</a>
       </div>
       <span class="footer-copy">konnek open source</span>
     </div>

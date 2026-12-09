@@ -1,0 +1,243 @@
+"""Checks on the hand-written pages, the project template and the workflow (stdlib only)."""
+import base64
+import hashlib
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PAGES = ["templates/project.html", "index.html", "impressum_imprint.html", "404.html", "fast-crap/index.html"]
+FOOTER_PAGES = PAGES
+
+
+def luminance(color):
+    channels = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(foreground, background):
+    lighter, darker = sorted((luminance(foreground), luminance(background)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def read(relative):
+    return (ROOT / relative).read_text(encoding="utf-8")
+
+
+def policy(page):
+    meta = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]*)">', page)
+    assert meta, "no Content-Security-Policy meta tag"
+    return {d.split()[0]: " ".join(d.split()[1:]) for d in meta.group(1).split(";") if d.strip()}
+
+
+def inline_scripts(page):
+    """Scripts without attributes run as JavaScript; type=application/ld+json is data, not script-src."""
+    return re.findall(r"<script>(.*?)</script>", page, re.S)
+
+
+def source_hash(script):
+    return "'sha256-" + base64.b64encode(hashlib.sha256(script.encode()).digest()).decode() + "'"
+
+
+class ContentSecurityPolicy(unittest.TestCase):
+    def test_script_src_allows_exactly_the_inline_scripts_of_the_page(self):
+        for relative in PAGES:
+            with self.subTest(relative):
+                page = read(relative)
+                expected = " ".join(source_hash(script) for script in inline_scripts(page)) or "'none'"
+                self.assertEqual(expected, policy(page)["script-src"])
+
+    def test_everything_else_is_locked_down(self):
+        expected = {
+            "default-src": "'self'", "connect-src": "https://api.github.com", "img-src": "'self'",
+            "style-src": "'self' 'unsafe-inline'", "font-src": "'self'", "object-src": "'none'",
+            "base-uri": "'none'", "form-action": "'none'",
+        }
+        for relative in PAGES:
+            with self.subTest(relative):
+                directives = policy(read(relative))
+                self.assertEqual(expected, {k: v for k, v in directives.items() if k != "script-src"})
+
+
+class Footer(unittest.TestCase):
+    def test_every_page_links_to_the_open_source_home(self):
+        for relative in FOOTER_PAGES:
+            with self.subTest(relative):
+                footer = re.search(r"<footer.*?</footer>", read(relative), re.S).group(0)
+                self.assertIn('<a href="https://konnek.tech/">Open source home</a>', footer)
+
+
+class SharedChrome(unittest.TestCase):
+    def test_logo_links_to_the_open_source_home(self):
+        for relative in PAGES:
+            with self.subTest(relative):
+                self.assertIn('<a class="logo" href="https://konnek.tech/" aria-label="konnek open source home">', read(relative))
+
+    def test_skip_link_is_the_first_thing_in_the_body_and_targets_main(self):
+        for relative in PAGES:
+            with self.subTest(relative):
+                page = read(relative)
+                self.assertRegex(page, r'<body>\s*<a class="skip-link" href="#main">Skip to content</a>')
+                self.assertRegex(page, r'<main\b[^>]*\sid="main"')
+
+    def test_footer_marks_the_german_word_of_the_imprint_link(self):
+        for relative in PAGES:
+            with self.subTest(relative):
+                self.assertIn('<span lang="de">Impressum</span>/Imprint</a>', read(relative))
+
+    def test_version_link_names_the_short_commit_for_screen_readers(self):
+        for relative in ("index.html", "templates/project.html", "404.html"):
+            with self.subTest(relative):
+                self.assertIn("el.setAttribute('aria-label', `Commit ${sha.slice(0, 7)}`);", read(relative))
+
+
+class NotFoundPage(unittest.TestCase):
+    def test_is_noindex_and_uses_root_absolute_assets(self):
+        page = read("404.html")
+        self.assertIn('<meta name="robots" content="noindex">', page)
+        for asset in ('href="/style.css"', 'href="/favicon.svg"', 'href="/fonts/space-grotesk-latin-300-normal.woff2"'):
+            self.assertIn(asset, page)
+        self.assertNotRegex(page, r'(?:href|src)="(?!https?:|mailto:|/|#)')
+
+    def test_is_not_in_the_sitemap(self):
+        self.assertNotIn("404", read("sitemap.xml"))
+
+
+class ProjectTemplate(unittest.TestCase):
+    def test_hero_buttons_and_closing_band(self):
+        page = read("templates/project.html")
+        self.assertIn('<header class="hero hero-compact">', page)
+        self.assertIn('class="btn btn-coral" href="#user-content-installation">Get started</a>', page)
+        self.assertIn('class="btn btn-on-dark" href="https://github.com/{{repo}}">GitHub</a>', page)
+        band = page[page.index('<section class="dot-band">'):]
+        self.assertIn('href="https://github.com/{{repo}}/releases/latest">Get {{name}}</a>', band)
+        self.assertIn('href="https://github.com/{{repo}}">View on GitHub</a>', band)
+        self.assertIn('href="../#projects">More from konnek open source</a>', band)
+
+    def test_nav_links_to_the_project_repo_and_not_the_org(self):
+        nav = re.search(r'<div class="nav-links">.*?</div>', read("templates/project.html"), re.S).group(0)
+        self.assertIn('<a href="https://github.com/{{repo}}">GitHub</a>', nav)
+        self.assertNotIn("https://github.com/konnekde", nav)
+
+    def test_get_started_target_exists_in_the_rendered_page(self):
+        page = read("fast-crap/index.html")
+        self.assertIn('href="#user-content-installation"', page)
+        self.assertIn('id="user-content-installation"', page)
+
+
+class Stylesheet(unittest.TestCase):
+    def test_focus_ring_is_an_outline_white_on_dark_bands(self):
+        css = read("style.css")
+        self.assertIn("a:focus-visible { outline: 0.15rem solid var(--color-primary); outline-offset: 0.15rem; box-shadow: none;", css)
+        self.assertIn(".hero a:focus-visible, .footer a:focus-visible { outline-color: #fff; }", css)
+
+    def test_coral_text_on_light_backgrounds_is_the_darker_shade(self):
+        css = read("style.css")
+        self.assertIn("--color-secondary-text: #a8391a;", css)
+        self.assertRegex(css, r"\.section-label \{[^}]*color: var\(--color-secondary-text\)")
+        self.assertRegex(css, r"\.card-num \{[^}]*color: var\(--color-secondary-text\)")
+        self.assertIn(".hero .section-label { margin-bottom: 0; color: var(--color-secondary); }", css)
+        self.assertGreaterEqual(contrast("#a8391a", "#ffffff"), 4.5)
+        self.assertGreaterEqual(contrast("#a8391a", "#f2f4fa"), 4.5)
+
+    def test_coral_buttons_carry_dark_text_also_on_hover(self):
+        css = read("style.css")
+        self.assertIn(".btn-coral { background: var(--color-secondary); color: #1b1b1b; }", css)
+        self.assertIn(".btn-coral:hover { background: #f2643f; color: #1b1b1b;", css)
+        self.assertGreaterEqual(contrast("#1b1b1b", "#f2643f"), 4.5)
+
+    def test_hidden_content_stays_in_the_accessibility_tree(self):
+        css = read("style.css")
+        self.assertIn(".visually-hidden", css)
+        self.assertNotIn(".credits-table thead { display: none; }", css)
+        self.assertIn(".skip-link:focus", css)
+
+    def test_version_link_is_not_dimmed(self):
+        self.assertNotRegex(read("style.css"), r"\.footer-version \{[^}]*opacity")
+
+    def test_code_in_table_cells_wraps(self):
+        self.assertIn(".prose td code { overflow-wrap: anywhere; }", read("style.css"))
+
+    def test_prose_rules(self):
+        css = read("style.css")
+        self.assertIn(".prose markdown-accessiblity-table { display: block; }", css)
+        self.assertIn(".prose p, .prose li, .prose blockquote { max-width: 70ch; }", css)
+        self.assertIn(".hero-compact {", css)
+
+
+class CreditsTable(unittest.TestCase):
+    def test_rows_and_cells_keep_their_roles_when_the_grid_layout_is_used(self):
+        table = re.search(r'<table class="credits-table".*?</table>', read("index.html"), re.S).group(0)
+        self.assertIn('role="table"', table)
+        self.assertEqual(table.count("<tr"), table.count('<tr role="row"'))
+        self.assertEqual(table.count("<td"), table.count('<td role="cell"'))
+        self.assertEqual(len(re.findall(r"<th\b", table)), table.count('<th role="columnheader"'))
+
+
+class ProjectPageHeader(unittest.TestCase):
+    def test_breadcrumb_replaces_the_project_label_and_matches_the_json_ld(self):
+        page = read("templates/project.html")
+        self.assertNotIn(">Project</span>", page)
+        self.assertRegex(
+            page,
+            r'<nav aria-label="Breadcrumb" class="section-label">\s*<a href="\.\./">Open source</a> / '
+            r'<span aria-current="page">\{\{name\}\}</span>\s*</nav>')
+
+    def test_subtitle_is_a_benefit_line(self):
+        self.assertIn('--subtitle "Find the Java methods that are risky to change: complex and badly tested."',
+                      read(".github/workflows/render-projects.yml"))
+
+
+class StartPageProjects(unittest.TestCase):
+    def test_project_card_is_linked_from_its_heading_in_a_capped_grid(self):
+        page = read("index.html")
+        self.assertIn('<div class="grid grid-projects">', page)
+        self.assertIn('<h3><a href="fast-crap/">fast-crap</a></h3>', page)
+        self.assertIn('Read about fast-crap</a>', page)
+        self.assertNotIn(">Read more<", page)
+
+    def test_card_styles(self):
+        css = read("style.css")
+        self.assertIn(".grid-projects { grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); }", css)
+        self.assertIn(".card p a { text-decoration: underline; }", css)
+
+    def test_readme_toc_and_jump_targets_are_styled(self):
+        css = read("style.css")
+        self.assertIn(".prose :target { scroll-margin-top: 1rem;", css)
+        self.assertIn(".toc {", css)
+
+
+class IndexNow(unittest.TestCase):
+    def test_key_file_contains_its_own_name(self):
+        keys = [p for p in ROOT.glob("*.txt") if re.fullmatch(r"[0-9a-f]{32}", p.stem)]
+        self.assertEqual(1, len(keys))
+        self.assertEqual(keys[0].stem, keys[0].read_text(encoding="utf-8"))
+        self.assertIn(keys[0].stem, read(".github/workflows/render-projects.yml"))
+
+
+class Workflow(unittest.TestCase):
+    def setUp(self):
+        self.workflow = read(".github/workflows/render-projects.yml")
+
+    def test_checkout_is_pinned_to_a_commit_without_persisted_credentials(self):
+        self.assertRegex(self.workflow, r"uses: actions/checkout@[0-9a-f]{40} # v4\.\d+\.\d+")
+        self.assertIn("persist-credentials: false", self.workflow)
+
+    def test_the_token_reaches_only_the_push(self):
+        render = self.workflow[self.workflow.index("Render projects"):self.workflow.index("Commit")]
+        self.assertNotIn("GITHUB_TOKEN", render)
+        self.assertIn('git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main', self.workflow)
+
+    def test_only_generated_paths_are_staged(self):
+        self.assertNotIn("git add -A", self.workflow)
+        self.assertIn("git add -- fast-crap sitemap.xml", self.workflow)
+
+    def test_dependabot_keeps_the_actions_current(self):
+        config = read(".github/dependabot.yml")
+        for line in ("package-ecosystem: github-actions", "interval: weekly", "prefix: chore"):
+            self.assertIn(line, config)
+
+
+if __name__ == "__main__":
+    unittest.main()

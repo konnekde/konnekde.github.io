@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-yBFJx6omL4nUFaCTC0//qLl76bqhJWhYJn56LTYHCYA='; connect-src https://api.github.com; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Page not found | konnek open source</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/space-grotesk-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/outfit-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <nav class="nav" aria-label="Main">
+    <div class="container">
+      <a class="logo" href="https://konnek.tech/" aria-label="konnek open source home">
+        <svg width="136" height="50" viewBox="0 0 136.432 49.88" aria-hidden="true">
+          <rect x="0" y="43.56" width="132.432" height="2" rx="1" fill="#ff7a59"></rect>
+          <text x="0" y="37.8" font-family="'Space Grotesk', sans-serif" font-weight="400" font-size="36" letter-spacing="1.2" fill="#1b1b1b">konnek</text>
+        </svg>
+        <span class="logo-tag">open source</span>
+      </a>
+      <div class="nav-links">
+        <a href="/">Home</a>
+        <a href="https://github.com/konnekde">GitHub</a>
+        <a class="hide-sm" href="https://konnek.de">konnek.de</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main" class="section">
+    <div class="container">
+      <span class="section-label">404</span>
+      <h1>Page not found</h1>
+      <p class="section-text">This page does not exist or has moved. Start from the open source home to find what we have shared.</p>
+      <p class="section-text"><a class="btn btn-primary" href="/">Open source home</a></p>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-links">
+        <a href="https://konnek.tech/">Open source home</a>
+        <a href="https://konnek.de">konnek.de</a>
+        <a href="https://github.com/konnekde">GitHub</a>
+        <a href="mailto:info@konnek.de">info@konnek.de</a>
+        <a href="/impressum_imprint.html"><span lang="de">Impressum</span>/Imprint</a>
+      </div>
+      <span class="footer-copy">konnek open source <a id="version" class="footer-version" hidden></a></span>
+    </div>
+  </footer>
+  <script>
+    // Show the commit of the current version (latest commit on main, which GitHub Pages deploys).
+    // No build step exists to bake it in, so ask the GitHub API; on any failure the link stays hidden.
+    (async () => {
+      try {
+        const res = await fetch('https://api.github.com/repos/konnekde/konnekde.github.io/commits/main', {
+          headers: { Accept: 'application/vnd.github+json' },
+        });
+        if (!res.ok) return;
+        const { sha, html_url: url, commit } = await res.json();
+        const el = document.getElementById('version');
+        el.textContent = sha.slice(0, 7);
+        el.href = url;
+        el.setAttribute('aria-label', `Commit ${sha.slice(0, 7)}`);
+        el.title = `Commit ${sha} (${commit.committer.date.slice(0, 10)})`;
+        el.hidden = false;
+      } catch (_) { /* offline or rate-limited: no version shown */ }
+    })();
+  </script>
+</body>
+</html>
