@@ -1,0 +1,15 @@
+<p><strong>fast-crap</strong> is for Java teams on Java 21 or newer who want to know which methods are risky to change, so they can decide where to add tests or simplify code first.</p>
+
+<h2>Who it is for</h2>
+<p>You already run your tests with JaCoCo and want a clear answer instead of another coverage percentage. It also suits teams that used crap4j, the original CRAP tool from 2007: crap4j cannot read the class files that Java 21+ compilers write and brings its own JUnit 3/4 runner, while fast-crap reads the class files itself and takes coverage from whatever test run produced your <code>jacoco.exec</code>.</p>
+
+<h2>When to use it</h2>
+<p>Use it when you want to find the methods that are both complex and badly tested, because that combination is what bites. A complex method with good tests is fine, and so is a simple method without tests. Run it once to see where the risk sits, or set a threshold (the classic one is 30) and let your Maven build fail when a method goes above it. Not ready to gate yet? The <code>report</code> goal shows the scores of every build without failing it.</p>
+
+<h2>What you get</h2>
+<ul>
+  <li>A CRAP score for every method, from its cyclomatic complexity and the coverage of your existing <code>jacoco.exec</code> files. There is no extra report step.</li>
+  <li>Console, HTML, JSON and crap4j-style XML output.</li>
+  <li>A command-line jar and a Maven plugin, both open source under Apache 2.0, and published on Maven Central.</li>
+</ul>
+<p>The full README follows.</p>
