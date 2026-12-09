@@ -233,3 +233,14 @@ p { max-width: 65ch; text-wrap: pretty; }
 .toc ul { list-style: none; padding-left: 0; }
 .toc ul ul { padding-left: 1rem; }
 .prose :target { scroll-margin-top: 1rem; border-left: 0.25rem solid var(--color-secondary-text); padding-left: var(--space-sm); }
+
+/* Facts under a project page's header (license, latest release, maintainer, update date) */
+.facts-band { background: var(--color-bg-alt); border-bottom: 1px solid var(--color-border); padding: var(--space-md) 0; }
+.facts { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-sm) 0; font-size: 0.95rem; }
+.facts li + li::before { content: "·"; content: "·" / ""; margin: 0 0.75rem; color: var(--color-text-muted); }
+.facts-label { color: var(--color-text-muted); margin-right: 0.25rem; }
+
+/* Copy button above each code block (added by the script in templates/project.html) */
+.copy-button { display: block; margin: 0 0 0.25rem auto; padding: 0.25rem 0.75rem; font: 500 0.875rem var(--font-body); color: var(--color-primary); background: transparent; border: 0.0625rem solid var(--color-primary); border-radius: var(--radius-md); cursor: pointer; }
+.copy-button:hover { background: var(--color-primary); color: #fff; }
+.copy-button:focus-visible { outline: 0.15rem solid var(--color-primary); outline-offset: 0.15rem; }

@@ -4,11 +4,9 @@ on:
   schedule:
     - cron: '23 4 * * *'
   workflow_dispatch:
+  # Every push: the footers link the latest commit that is not a render commit, so they follow each change.
   push:
     branches: [main]
-    paths:
-      - 'scripts/**'
-      - 'templates/**'
 
 permissions:
   contents: write
@@ -17,9 +15,11 @@ jobs:
   render:
     runs-on: ubuntu-latest
     steps:
+      # Full history: the footer version is the latest non-render commit, not necessarily HEAD.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Test the render script
         run: python3 -m unittest discover -s scripts
@@ -33,20 +33,25 @@ jobs:
             --description "fast-crap is the CRAP metric for Java 21+ and a crap4j alternative: bytecode-based cyclomatic complexity plus JaCoCo code coverage, as a CLI and Maven plugin." \
             --keywords "CRAP metric, crap4j, crap4j alternative, change risk anti-patterns, cyclomatic complexity, code coverage, JaCoCo, Java 21, Java bytecode, Maven plugin, static analysis, code quality, technical debt, test coverage"
 
-      # Only what the render script writes is staged; the token is handed to the push alone.
+      # Index, imprint and 404 are hand-written; only their footer link is rewritten. A daily run changes nothing
+      # until someone commits, because render commits ("chore: render ...") are skipped when picking the commit.
+      - name: Link the footer version
+        run: python3 scripts/footer_version.py
+
+      # Only what the scripts write is staged; the token is handed to the push alone.
       - name: Commit and push changes
         id: push
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add -- fast-crap sitemap.xml
+          git add -- fast-crap sitemap.xml index.html impressum_imprint.html 404.html
           if git diff --cached --quiet; then
             exit 0
           fi
           git diff --cached --name-only | sed -n 's#^\(.*\)/index\.html$#https://konnek.tech/\1/#p' > "$RUNNER_TEMP/changed-urls.txt"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'chore: render fast-crap page'
+          git commit -m 'chore: render pages'
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
           echo "changed=true" >> "$GITHUB_OUTPUT"
 

@@ -8,6 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PAGES = ["templates/project.html", "index.html", "impressum_imprint.html", "404.html", "fast-crap/index.html"]
 FOOTER_PAGES = PAGES
+STAMPED_PAGES = [page for page in PAGES if page != "templates/project.html"]  # the template carries a placeholder
 
 
 def luminance(color):
@@ -50,7 +51,7 @@ class ContentSecurityPolicy(unittest.TestCase):
 
     def test_everything_else_is_locked_down(self):
         expected = {
-            "default-src": "'self'", "connect-src": "https://api.github.com", "img-src": "'self'",
+            "default-src": "'self'", "connect-src": "'none'", "img-src": "'self'",
             "style-src": "'self' 'unsafe-inline'", "font-src": "'self'", "object-src": "'none'",
             "base-uri": "'none'", "form-action": "'none'",
         }
@@ -86,10 +87,31 @@ class SharedChrome(unittest.TestCase):
             with self.subTest(relative):
                 self.assertIn('<span lang="de">Impressum</span>/Imprint</a>', read(relative))
 
-    def test_version_link_names_the_short_commit_for_screen_readers(self):
-        for relative in ("index.html", "templates/project.html", "404.html"):
+    def test_footer_version_is_a_baked_in_link_to_the_commit_named_for_screen_readers(self):
+        self.assertIn('<span class="footer-copy">konnek open source{{footer_version|raw}}</span>', read("templates/project.html"))
+        for relative in STAMPED_PAGES:
             with self.subTest(relative):
-                self.assertIn("el.setAttribute('aria-label', `Commit ${sha.slice(0, 7)}`);", read(relative))
+                footer = re.search(r"<footer.*?</footer>", read(relative), re.S).group(0)
+                self.assertRegex(
+                    footer,
+                    r'<span class="footer-copy">konnek open source <a class="footer-version" '
+                    r'href="https://github\.com/konnekde/konnekde\.github\.io/commit/([0-9a-f]{40})" '
+                    r'aria-label="Commit ([0-9a-f]{7})" title="Commit \1 \(\d{4}-\d{2}-\d{2}\)">\2</a></span>')
+
+    def test_no_page_calls_the_github_api_from_the_browser(self):
+        for relative in PAGES:
+            with self.subTest(relative):
+                page = read(relative)
+                self.assertNotIn("api.github.com", page)
+                self.assertNotIn("fetch(", page)
+
+    def test_every_page_preloads_the_two_above_the_fold_weights(self):
+        for relative in PAGES:
+            for font in ("space-grotesk-latin-400-normal", "outfit-latin-500-normal"):
+                with self.subTest(relative, font=font):
+                    self.assertRegex(
+                        read(relative),
+                        rf'<link rel="preload" href="[^"]*fonts/{font}\.woff2" as="font" type="font/woff2" crossorigin>')
 
 
 class NotFoundPage(unittest.TestCase):
@@ -124,6 +146,36 @@ class ProjectTemplate(unittest.TestCase):
         page = read("fast-crap/index.html")
         self.assertIn('href="#user-content-installation"', page)
         self.assertIn('id="user-content-installation"', page)
+
+
+class CopyButton(unittest.TestCase):
+    def test_script_adds_a_real_button_per_code_block_and_announces_the_result(self):
+        page = read("templates/project.html")
+        script = inline_scripts(page)[0]
+        self.assertIn("document.querySelectorAll('.prose pre')", script)
+        self.assertIn("document.createElement('button')", script)
+        self.assertIn("button.type = 'button';", script)
+        self.assertIn("navigator.clipboard.writeText(pre.textContent)", script)
+        self.assertIn('<div id="copy-status" class="visually-hidden" role="status"></div>', page)
+        self.assertIn("status.textContent = message;", script)
+
+    def test_without_the_clipboard_api_or_javascript_the_code_blocks_stay_as_they_are(self):
+        page = read("templates/project.html")
+        self.assertIn("if (!navigator.clipboard) return;", inline_scripts(page)[0])
+        self.assertNotIn("<button", page)
+        self.assertNotIn("<button", read("fast-crap/index.html"))
+
+    def test_button_is_styled_and_visibly_focused(self):
+        css = read("style.css")
+        self.assertIn(".copy-button {", css)
+        self.assertIn(".copy-button:focus-visible { outline: 0.15rem solid var(--color-primary); outline-offset: 0.15rem; }", css)
+
+
+class FactBox(unittest.TestCase):
+    def test_is_styled_with_decorative_separators(self):
+        css = read("style.css")
+        self.assertIn(".facts {", css)
+        self.assertIn('.facts li + li::before { content: "·"; content: "·" / ""; ', css)
 
 
 class Stylesheet(unittest.TestCase):
@@ -231,7 +283,18 @@ class Workflow(unittest.TestCase):
 
     def test_only_generated_paths_are_staged(self):
         self.assertNotIn("git add -A", self.workflow)
-        self.assertIn("git add -- fast-crap sitemap.xml", self.workflow)
+        self.assertIn("git add -- fast-crap sitemap.xml index.html impressum_imprint.html 404.html", self.workflow)
+
+    def test_every_push_renders_so_the_footer_version_follows_the_commit(self):
+        self.assertNotIn("paths:", self.workflow)
+        self.assertIn("fetch-depth: 0", self.workflow)
+
+    def test_footer_of_the_hand_written_pages_is_stamped_after_the_render(self):
+        self.assertLess(self.workflow.index("scripts/render_project.py"), self.workflow.index("scripts/footer_version.py"))
+        self.assertLess(self.workflow.index("scripts/footer_version.py"), self.workflow.index("git add --"))
+
+    def test_the_render_commit_is_one_the_footer_version_skips(self):
+        self.assertIn("git commit -m 'chore: render pages'", self.workflow)
 
     def test_dependabot_keeps_the_actions_current(self):
         config = read(".github/dependabot.yml")

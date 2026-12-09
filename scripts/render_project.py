@@ -5,8 +5,10 @@ usage: render_project.py NAME OWNER/REPO --tagline T --subtitle S --description 
 
 The README comes from the repo's main branch and is rendered by GitHub's Markdown API, so it looks
 like on github.com. Files are written only when their bytes changed; the page's <lastmod> in
-sitemap.xml is set only when the README body or its images changed (a digest of both is kept in a
-comment in the page), not when just the template did.
+sitemap.xml (shown on the page as "Updated") is set only when the README body, its images, the latest
+release or projects/<name>.intro.html changed (a digest of them is kept in a comment in the page), not when
+just the template did. The latest release comes from one unauthenticated GitHub API call; when it fails the
+version of the current page stays, or is left out. An intro file is inserted above the README.
 """
 import argparse
 import datetime
@@ -20,10 +22,14 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
+from footer_version import footer_html, site_commit
+
 ROOT = Path(__file__).resolve().parent.parent
 SITE = "https://konnek.tech"
+MAVEN_CENTRAL = "https://central.sonatype.com/artifact/tech.konnek.fast-crap/fast-crap-maven-plugin"
+RELEASE_TAG = re.compile(r"v?\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.-]+)?")
 USER_AGENT = "konnekde-render-project"
-IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
 SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 ENCODED_PATH_CHARS = re.compile(r"%(?:2e|2f|5c)", re.I)  # an encoded . / \ could climb out of the repo server-side
 
@@ -88,37 +94,79 @@ def mirror_name(remote, raw_base, taken):
     return hashlib.sha256(remote.encode()).hexdigest()[:12] + extension
 
 
+def unwrap_image_links(page):
+    """GitHub wraps an image in a link to the image itself; that link goes, so no image file (an SVG above all)
+    is ever opened as a page of its own. A link to anywhere else stays."""
+    def unwrap(match):
+        src = re.search(r'\ssrc="([^"]*)"', match.group(2))
+        return match.group(2) if src and src.group(1) == match.group(1) else match.group(0)
+    return re.sub(r'<a\b[^>]*?\shref="([^"]*)"[^>]*>\s*(<img\b[^>]*>)\s*</a>', unwrap, page)
+
+
+def replace_images_with_alt_text(page, is_dropped):
+    """Every <img> whose src satisfies is_dropped becomes its alt text."""
+    def drop(match):
+        tag = match.group(0)
+        src = re.search(r'\ssrc="([^"]*)"', tag)
+        if src and is_dropped(src.group(1)):
+            alt = re.search(r'\salt="([^"]*)"', tag)
+            return alt.group(1) if alt else ""
+        return tag
+    return re.sub(r"<img\b[^>]*>", drop, page)
+
+
 def rewrite_links(page, repo):
     """Relative images become local files; other relative links point at the repo on github.com.
 
-    Only png/jpg/jpeg/gif/webp images below the repo's raw base are mirrored; any other relative image
-    (svg, a path escaping the repo, ...) is replaced by its alt text, so nothing foreign is fetched or linked.
+    Only png/jpg/jpeg/gif/webp/svg images below the repo's raw base are mirrored (an SVG must also pass
+    svg_is_safe once downloaded); any other relative image (a path escaping the repo, ...) is replaced by its
+    alt text, so nothing foreign is fetched or linked. No link points at a mirrored SVG.
     """
     raw_base = f"https://raw.githubusercontent.com/{repo}/main/"
     blob_base = f"https://github.com/{repo}/blob/main/"
+    page = unwrap_image_links(page)
     local_for = {}
     for src in re.findall(r'<img\b[^>]*?\ssrc="([^"]*)"', page):
         remote = urljoin(raw_base, html.unescape(src))
         if is_relative(src) and remote not in local_for:
             local_for[remote] = mirror_name(remote, raw_base, set(local_for.values()))
 
-    def drop_unmirrored(match):
-        tag = match.group(0)
-        src = re.search(r'\ssrc="([^"]*)"', tag)
-        if src and is_relative(src.group(1)) and local_for[urljoin(raw_base, html.unescape(src.group(1)))] is None:
-            alt = re.search(r'\salt="([^"]*)"', tag)
-            return alt.group(1) if alt else ""
-        return tag
+    def unmirrored(src):
+        return is_relative(src) and local_for[urljoin(raw_base, html.unescape(src))] is None
 
     def rewrite(match):
         head, attr, url = match.groups()
         if not is_relative(url):
             return match.group(0)
-        target = local_for.get(urljoin(raw_base, html.unescape(url))) or urljoin(blob_base, html.unescape(url))
+        local = local_for.get(urljoin(raw_base, html.unescape(url)))
+        if attr == "href" and local and local.endswith(".svg"):
+            local = None
+        target = local or urljoin(blob_base, html.unescape(url))
         return f'{head}{attr}="{html.escape(target, quote=True)}"'
 
-    rewritten = re.sub(r'(<(?:a|img)\b[^>]*?\s)(href|src)="([^"]*)"', rewrite, re.sub(r"<img\b[^>]*>", drop_unmirrored, page))
+    rewritten = re.sub(r'(<(?:a|img)\b[^>]*?\s)(href|src)="([^"]*)"', rewrite, replace_images_with_alt_text(page, unmirrored))
     return rewritten, {local: remote for remote, local in local_for.items() if local}
+
+
+SVG_FORBIDDEN = re.compile(
+    r"<script|[\s/\"']on\w+\s*=|<foreignObject|javascript:|href\s*=\s*[\"']\s*(?:https?:|//)|<!ENTITY", re.I)
+
+
+def svg_is_safe(data):
+    """No script, event handler, foreignObject, javascript: URL, external href or entity declaration (after
+    decoding character references, so &#106;avascript: does not slip through)."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return not (SVG_FORBIDDEN.search(text) or SVG_FORBIDDEN.search(html.unescape(text)))
+
+
+def drop_unsafe_svgs(page, files):
+    """A mirrored SVG that fails svg_is_safe becomes its alt text and is not written."""
+    unsafe = {name for name, data in files.items() if name.endswith(".svg") and not svg_is_safe(data)}
+    return replace_images_with_alt_text(page, lambda src: html.unescape(src) in unsafe), \
+        {name: data for name, data in files.items() if name not in unsafe}
 
 
 def tidy_markup(page):
@@ -144,13 +192,26 @@ def wrap_toc(page):
     return page
 
 
+def svg_size(data):
+    """(width, height) from the root element's width/height (plain numbers or px), else from its viewBox."""
+    root = re.search(rb"<svg\b[^>]*>", data)
+    if not root:
+        return None
+    tag = root.group(0).decode("utf-8", "replace")
+    sizes = [re.search(rf'\s{name}="(\d+(?:\.\d+)?)(?:px)?"', tag) for name in ("width", "height")]
+    if all(sizes):
+        return tuple(round(float(size.group(1))) for size in sizes)
+    box = re.search(r'\sviewBox="[\d.\-]+[\s,]+[\d.\-]+[\s,]+(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)"', tag)
+    return (round(float(box.group(1))), round(float(box.group(2)))) if box else None
+
+
 def image_size(data):
-    """(width, height) from a PNG or GIF header; None for anything else (JPEG/WEBP are not parsed)."""
+    """(width, height) from a PNG or GIF header or an SVG's root element; None for anything else (JPEG/WEBP are not parsed)."""
     if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
         return struct.unpack(">II", data[16:24])
     if len(data) >= 10 and data[:6] in (b"GIF87a", b"GIF89a"):
         return struct.unpack("<HH", data[6:10])
-    return None
+    return svg_size(data)
 
 
 def add_image_attributes(page, sizes):
@@ -189,6 +250,45 @@ def fill_template(template, values):
     return re.sub(r"\{\{(\w+)(?:\|(raw|json))?\}\}", substitute, template)
 
 
+def latest_release(repo, previous):
+    """Tag of the repo's latest GitHub release (one unauthenticated API call); `previous` when that fails."""
+    try:
+        tag = json.loads(fetch(f"https://api.github.com/repos/{repo}/releases/latest",
+                               headers={"Accept": "application/vnd.github+json"}))["tag_name"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return previous
+    return tag if isinstance(tag, str) and RELEASE_TAG.fullmatch(tag) else previous
+
+
+def previous_release(path):
+    match = re.search(r"<!-- release: (\S*) -->", path.read_text(encoding="utf-8")) if path.exists() else None
+    return match.group(1) or None if match else None
+
+
+def release_fragments(repo, tag):
+    """Template values that depend on the release: its comment, the fact-box item and the JSON-LD version line."""
+    if not tag:
+        return {"release": "", "release_fact": "", "software_version": ""}
+    link = f"https://github.com/{html.escape(repo, quote=True)}/releases/tag/{html.escape(tag, quote=True)}"
+    return {
+        "release": tag,
+        "release_fact": f'<li><span class="facts-label">Latest release</span> <a href="{link}">{html.escape(tag)}</a> '
+                        f'(<a href="{MAVEN_CENTRAL}">Maven Central</a>)</li>',
+        "software_version": f'"softwareVersion": {json.dumps(tag.removeprefix("v"))},\n        ',
+    }
+
+
+def read_intro(name):
+    """projects/<name>.intro.html, the project's own introduction above its README; empty when there is none."""
+    path = ROOT / "projects" / f"{name}.intro.html"
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
+def sitemap_lastmod(xml, name):
+    match = re.search(rf"<loc>{re.escape(f'{SITE}/{name}/')}</loc>\s*<lastmod>([^<]*)</lastmod>", xml)
+    return match.group(1) if match else None
+
+
 def update_sitemap(xml, name, today):
     loc = f"{SITE}/{name}/"
     pattern = rf"(<loc>{re.escape(loc)}</loc>\s*<lastmod>)[^<]*(</lastmod>)"
@@ -216,27 +316,35 @@ def main(argv=None):
     parser.add_argument("--keywords", required=True, help="comma-separated meta and structured-data keywords")
     args = parser.parse_args(argv)
 
+    page_path = ROOT / args.name / "index.html"
+    sitemap = ROOT / "sitemap.xml"
     readme = fetch(f"https://raw.githubusercontent.com/{args.repo}/main/README.md").decode()
     body, images = rewrite_links(fix_anchors(add_heading_ids(drop_title(render_markdown(readme, args.repo)))), args.repo)
     files = {local: fetch(url) for local, url in images.items()}
+    body, files = drop_unsafe_svgs(body, files)
     body = wrap_toc(tidy_markup(add_image_attributes(body, {local: image_size(data) for local, data in files.items()})))
-    digest = content_digest(body, files)
+    intro = read_intro(args.name)
+    release = latest_release(args.repo, previous_release(page_path))
+    digest = content_digest("\0".join((intro, release or "", body)), files)
+
+    content_changed = digest != previous_digest(page_path)
+    today = datetime.date.today().isoformat()
+    lastmod = today if content_changed else sitemap_lastmod(sitemap.read_text(encoding="utf-8"), args.name) or today
+    commit = site_commit(ROOT)
     template = (ROOT / "templates" / "project.html").read_text(encoding="utf-8")
     page = fill_template(template, {
         "name": args.name, "repo": args.repo, "tagline": args.tagline,
         "subtitle": args.subtitle, "description": args.description, "keywords": args.keywords,
-        "content": body, "digest": digest,
+        "content": body, "digest": digest, "intro": intro, "lastmod": lastmod, "maven_central": MAVEN_CENTRAL,
+        "footer_version": footer_html(*commit) if commit else "",
+        **release_fragments(args.repo, release),
     })
 
-    page_path = ROOT / args.name / "index.html"
-    content_changed = digest != previous_digest(page_path)
     changed = write_if_changed(page_path, page.encode())
     for local, data in files.items():
         changed |= write_if_changed(ROOT / args.name / local, data)
 
     if content_changed:
-        sitemap = ROOT / "sitemap.xml"
-        today = datetime.date.today().isoformat()
         sitemap.write_text(update_sitemap(sitemap.read_text(encoding="utf-8"), args.name, today), encoding="utf-8")
     print(f"{args.name}: {'updated' if changed else 'unchanged'}")
 

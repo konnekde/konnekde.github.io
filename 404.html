@@ -3,12 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-yBFJx6omL4nUFaCTC0//qLl76bqhJWhYJn56LTYHCYA='; connect-src https://api.github.com; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'none'; connect-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Page not found | konnek open source</title>
   <meta name="robots" content="noindex">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/space-grotesk-latin-300-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/outfit-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/space-grotesk-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/outfit-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -48,27 +50,8 @@
         <a href="mailto:info@konnek.de">info@konnek.de</a>
         <a href="/impressum_imprint.html"><span lang="de">Impressum</span>/Imprint</a>
       </div>
-      <span class="footer-copy">konnek open source <a id="version" class="footer-version" hidden></a></span>
+      <span class="footer-copy">konnek open source <a class="footer-version" href="https://github.com/konnekde/konnekde.github.io/commit/b9817ec0e600423aa2370161fc3db3e9f3c96441" aria-label="Commit b9817ec" title="Commit b9817ec0e600423aa2370161fc3db3e9f3c96441 (2026-12-09)">b9817ec</a></span>
     </div>
   </footer>
-  <script>
-    // Show the commit of the current version (latest commit on main, which GitHub Pages deploys).
-    // No build step exists to bake it in, so ask the GitHub API; on any failure the link stays hidden.
-    (async () => {
-      try {
-        const res = await fetch('https://api.github.com/repos/konnekde/konnekde.github.io/commits/main', {
-          headers: { Accept: 'application/vnd.github+json' },
-        });
-        if (!res.ok) return;
-        const { sha, html_url: url, commit } = await res.json();
-        const el = document.getElementById('version');
-        el.textContent = sha.slice(0, 7);
-        el.href = url;
-        el.setAttribute('aria-label', `Commit ${sha.slice(0, 7)}`);
-        el.title = `Commit ${sha} (${commit.committer.date.slice(0, 10)})`;
-        el.hidden = false;
-      } catch (_) { /* offline or rate-limited: no version shown */ }
-    })();
-  </script>
 </body>
 </html>
