@@ -17,27 +17,59 @@ jobs:
   render:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Test the render script
         run: python3 -m unittest discover -s scripts
 
+      # No token here: the Markdown API works unauthenticated (60 requests/hour, one used per project).
       - name: Render projects
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 scripts/render_project.py fast-crap konnekde/fast-crap \
             --tagline "CRAP metric for Java 21+" \
-            --subtitle "The CRAP metric for Java 21 and newer." \
+            --subtitle "Find the Java methods that are risky to change: complex and badly tested." \
             --description "fast-crap is the CRAP metric for Java 21+ and a crap4j alternative: bytecode-based cyclomatic complexity plus JaCoCo code coverage, as a CLI and Maven plugin." \
             --keywords "CRAP metric, crap4j, crap4j alternative, change risk anti-patterns, cyclomatic complexity, code coverage, JaCoCo, Java 21, Java bytecode, Maven plugin, static analysis, code quality, technical debt, test coverage"
 
-      - name: Commit changes
+      # Only what the render script writes is staged; the token is handed to the push alone.
+      - name: Commit and push changes
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -n "$(git status --porcelain)" ]; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add -A
-            git commit -m 'chore: render fast-crap page'
-            git push
+          git add -- fast-crap sitemap.xml
+          if git diff --cached --quiet; then
+            exit 0
           fi
+          git diff --cached --name-only | sed -n 's#^\(.*\)/index\.html$#https://konnek.tech/\1/#p' > "$RUNNER_TEMP/changed-urls.txt"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'chore: render fast-crap page'
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      # Tell IndexNow search engines about the changed pages once GitHub Pages serves them (waits up to 5 minutes).
+      # A failed ping never fails the job.
+      - name: Notify IndexNow
+        if: steps.push.outputs.changed == 'true'
+        continue-on-error: true
+        env:
+          INDEXNOW_KEY: 8fdd57093a7b8e6e3f45b097a42407b3
+        run: |
+          mapfile -t urls < "$RUNNER_TEMP/changed-urls.txt"
+          [ "${#urls[@]}" -gt 0 ] || exit 0
+          deadline=$((SECONDS + 300))
+          for url in "${urls[@]}"; do
+            page="${url#https://konnek.tech/}index.html"
+            until curl -fsS --max-time 20 "$url" | cmp -s - "$page" || [ "$SECONDS" -ge "$deadline" ]; do
+              sleep 10
+            done
+          done
+          jq -n --arg key "$INDEXNOW_KEY" \
+            '{host: "konnek.tech", key: $key, keyLocation: "https://konnek.tech/\($key).txt", urlList: $ARGS.positional}' \
+            --args "${urls[@]}" |
+            curl -sS --max-time 30 -X POST -H 'Content-Type: application/json; charset=utf-8' --data @- \
+              -w '\nIndexNow answered HTTP %{http_code}\n' https://api.indexnow.org/indexnow ||
+            echo '::warning::IndexNow ping failed'

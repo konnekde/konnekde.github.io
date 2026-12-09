@@ -4,22 +4,28 @@
 usage: render_project.py NAME OWNER/REPO --tagline T --subtitle S --description D --keywords K
 
 The README comes from the repo's main branch and is rendered by GitHub's Markdown API, so it looks
-like on github.com. Files are written, and the page's <lastmod> in sitemap.xml is set, only when
-the content changed.
+like on github.com. Files are written only when their bytes changed; the page's <lastmod> in
+sitemap.xml is set only when the README body or its images changed (a digest of both is kept in a
+comment in the page), not when just the template did.
 """
 import argparse
 import datetime
+import hashlib
 import html
 import json
 import os
 import re
+import struct
 import urllib.request
 from pathlib import Path
-from urllib.parse import unquote, urljoin, urlparse
+from urllib.parse import urljoin, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = "https://konnek.tech"
 USER_AGENT = "konnekde-render-project"
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+SAFE_NAME = re.compile(r"[A-Za-z0-9._-]+")
+ENCODED_PATH_CHARS = re.compile(r"%(?:2e|2f|5c)", re.I)  # an encoded . / \ could climb out of the repo server-side
 
 
 def fetch(url, data=None, headers=None):
@@ -32,7 +38,7 @@ def render_markdown(text, repo):
     headers = {"Accept": "application/vnd.github+json", "Content-Type": "application/json"}
     if os.environ.get("GITHUB_TOKEN"):
         headers["Authorization"] = "Bearer " + os.environ["GITHUB_TOKEN"]
-    body = json.dumps({"text": text, "mode": "gfm", "context": repo}).encode()
+    body = json.dumps({"text": text, "mode": "markdown", "context": repo}).encode()
     return fetch("https://api.github.com/markdown", body, headers).decode()
 
 
@@ -71,25 +77,104 @@ def is_relative(url):
     return bool(url) and not (parts.scheme or parts.netloc or url.startswith("#"))
 
 
+def mirror_name(remote, raw_base, taken):
+    """Local file name for an image below this repo's raw base, or None when it must not be mirrored."""
+    name = urlparse(remote).path.rsplit("/", 1)[-1]
+    extension = os.path.splitext(name)[1].lower()
+    if not remote.startswith(raw_base) or extension not in IMAGE_EXTENSIONS or ENCODED_PATH_CHARS.search(remote):
+        return None
+    if SAFE_NAME.fullmatch(name) and name not in taken:
+        return name
+    return hashlib.sha256(remote.encode()).hexdigest()[:12] + extension
+
+
 def rewrite_links(page, repo):
-    """Relative images become local files; other relative links point at the repo on github.com."""
+    """Relative images become local files; other relative links point at the repo on github.com.
+
+    Only png/jpg/jpeg/gif/webp images below the repo's raw base are mirrored; any other relative image
+    (svg, a path escaping the repo, ...) is replaced by its alt text, so nothing foreign is fetched or linked.
+    """
     raw_base = f"https://raw.githubusercontent.com/{repo}/main/"
     blob_base = f"https://github.com/{repo}/blob/main/"
     local_for = {}
     for src in re.findall(r'<img\b[^>]*?\ssrc="([^"]*)"', page):
-        if is_relative(src):
-            local_for[urljoin(raw_base, src)] = Path(unquote(urlparse(src).path)).name
+        remote = urljoin(raw_base, html.unescape(src))
+        if is_relative(src) and remote not in local_for:
+            local_for[remote] = mirror_name(remote, raw_base, set(local_for.values()))
+
+    def drop_unmirrored(match):
+        tag = match.group(0)
+        src = re.search(r'\ssrc="([^"]*)"', tag)
+        if src and is_relative(src.group(1)) and local_for[urljoin(raw_base, html.unescape(src.group(1)))] is None:
+            alt = re.search(r'\salt="([^"]*)"', tag)
+            return alt.group(1) if alt else ""
+        return tag
 
     def rewrite(match):
         head, attr, url = match.groups()
         if not is_relative(url):
             return match.group(0)
-        remote = urljoin(raw_base, url)
-        target = local_for.get(remote) or urljoin(blob_base, url)
-        return f'{head}{attr}="{target}"'
+        target = local_for.get(urljoin(raw_base, html.unescape(url))) or urljoin(blob_base, html.unescape(url))
+        return f'{head}{attr}="{html.escape(target, quote=True)}"'
 
-    rewritten = re.sub(r'(<(?:a|img)\b[^>]*?\s)(href|src)="([^"]*)"', rewrite, page)
-    return rewritten, {local: remote for remote, local in local_for.items()}
+    rewritten = re.sub(r'(<(?:a|img)\b[^>]*?\s)(href|src)="([^"]*)"', rewrite, re.sub(r"<img\b[^>]*>", drop_unmirrored, page))
+    return rewritten, {local: remote for remote, local in local_for.items() if local}
+
+
+def tidy_markup(page):
+    """Scrollable <pre> and tables (plus GitHub's wrapper element, absent from the Markdown API output) get
+    tabindex for keyboard scrolling in Safari; image links stay in the same tab."""
+    page = re.sub(r"<(pre|table|markdown-accessiblity-table)\b", r'<\1 tabindex="0"', page)
+    return re.sub(r'(<a\b[^>]*?)\s+target="_blank"([^>]*>\s*<img\b)', r"\1\2", page)
+
+
+def wrap_toc(page):
+    """The first list made only of in-page links is the README's table of contents: give it a labelled <nav>."""
+    for start in re.finditer(r"<ul\b[^>]*>", page):
+        depth = 0
+        for tag in re.finditer(r"</?ul\b[^>]*>", page[start.start():]):
+            depth += -1 if tag.group().startswith("</") else 1
+            if depth == 0:
+                break
+        end = start.start() + tag.end()
+        links = re.findall(r'<a\b[^>]*?\shref="([^"]*)"', page[start.start():end])
+        if links and all(link.startswith("#") for link in links):
+            toc = f'<nav class="toc" aria-label="Contents"><span class="section-label">Contents</span>{page[start.start():end]}</nav>'
+            return page[:start.start()] + toc + page[end:]
+    return page
+
+
+def image_size(data):
+    """(width, height) from a PNG or GIF header; None for anything else (JPEG/WEBP are not parsed)."""
+    if len(data) >= 24 and data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+        return struct.unpack(">II", data[16:24])
+    if len(data) >= 10 and data[:6] in (b"GIF87a", b"GIF89a"):
+        return struct.unpack("<HH", data[6:10])
+    return None
+
+
+def add_image_attributes(page, sizes):
+    """Every <img> loads lazily; those with a known size also carry width and height (no layout shift)."""
+    def add(match):
+        tag = match.group(0)
+        src = re.search(r'\ssrc="([^"]*)"', tag)
+        size = sizes.get(html.unescape(src.group(1))) if src else None
+        dims = f'width="{size[0]}" height="{size[1]}" ' if size and not re.search(r"\s(?:width|height)=", tag) else ""
+        return f'<img {dims}loading="lazy" decoding="async"' + tag[4:]
+    return re.sub(r"<img\b[^>]*>", add, page)
+
+
+def content_digest(body, files):
+    """Digest of what the README contributes: the rendered body plus the mirrored image bytes."""
+    digest = hashlib.sha256(body.encode())
+    for name in sorted(files):
+        digest.update(name.encode() + b"\0" + files[name])
+    return digest.hexdigest()
+
+
+def previous_digest(path):
+    match = re.search(r"<!-- content-digest: ([0-9a-f]{64}) -->", path.read_text(encoding="utf-8")) if path.exists() else None
+    return match.group(1) if match else None
 
 
 def fill_template(template, values):
@@ -133,18 +218,23 @@ def main(argv=None):
 
     readme = fetch(f"https://raw.githubusercontent.com/{args.repo}/main/README.md").decode()
     body, images = rewrite_links(fix_anchors(add_heading_ids(drop_title(render_markdown(readme, args.repo)))), args.repo)
+    files = {local: fetch(url) for local, url in images.items()}
+    body = wrap_toc(tidy_markup(add_image_attributes(body, {local: image_size(data) for local, data in files.items()})))
+    digest = content_digest(body, files)
     template = (ROOT / "templates" / "project.html").read_text(encoding="utf-8")
     page = fill_template(template, {
         "name": args.name, "repo": args.repo, "tagline": args.tagline,
         "subtitle": args.subtitle, "description": args.description, "keywords": args.keywords,
-        "content": body,
+        "content": body, "digest": digest,
     })
 
-    changed = write_if_changed(ROOT / args.name / "index.html", page.encode())
-    for local, url in images.items():
-        changed |= write_if_changed(ROOT / args.name / local, fetch(url))
+    page_path = ROOT / args.name / "index.html"
+    content_changed = digest != previous_digest(page_path)
+    changed = write_if_changed(page_path, page.encode())
+    for local, data in files.items():
+        changed |= write_if_changed(ROOT / args.name / local, data)
 
-    if changed:
+    if content_changed:
         sitemap = ROOT / "sitemap.xml"
         today = datetime.date.today().isoformat()
         sitemap.write_text(update_sitemap(sitemap.read_text(encoding="utf-8"), args.name, today), encoding="utf-8")
