@@ -321,7 +321,7 @@ class Workflow(unittest.TestCase):
         self.workflow = read(".github/workflows/render-projects.yml")
 
     def test_checkout_is_pinned_to_a_commit_without_persisted_credentials(self):
-        self.assertRegex(self.workflow, r"uses: actions/checkout@[0-9a-f]{40} # v4\.\d+\.\d+")
+        self.assertRegex(self.workflow, r"uses: actions/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+")
         self.assertIn("persist-credentials: false", self.workflow)
 
     def test_the_token_reaches_only_the_render_and_the_push(self):
