@@ -324,13 +324,23 @@ class Workflow(unittest.TestCase):
         self.assertRegex(self.workflow, r"uses: actions/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+")
         self.assertIn("persist-credentials: false", self.workflow)
 
-    def test_the_token_reaches_only_the_render_and_the_push(self):
+    def test_the_token_reaches_only_the_render_and_can_only_read(self):
         render = self.workflow[self.workflow.index("name: Render projects"):self.workflow.index("name: Link")]
         self.assertIn("GITHUB_TOKEN: ${{ github.token }}", render)
-        footer = self.workflow[self.workflow.index("name: Link"):self.workflow.index("name: Commit")]
-        self.assertNotIn("github.token", footer)
-        self.assertEqual(2, self.workflow.count("${{ github.token }}"))
-        self.assertIn('git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main', self.workflow)
+        self.assertEqual(1, self.workflow.count("${{ github.token }}"))
+        self.assertIn("contents: read", self.workflow)
+        self.assertNotIn("contents: write", self.workflow)
+
+    # main only takes pull requests; the deploy key is the ruleset's bypass actor, the Actions app cannot be one
+    # in a repository owned by a user.
+    def test_only_the_push_gets_the_deploy_key_and_checks_the_host_key(self):
+        push = self.workflow[self.workflow.index("name: Commit"):self.workflow.index("name: Notify")]
+        self.assertIn("DEPLOY_KEY: ${{ secrets.RENDER_DEPLOY_KEY }}", push)
+        self.assertEqual(1, self.workflow.count("secrets.RENDER_DEPLOY_KEY"))
+        self.assertIn("StrictHostKeyChecking=yes", push)
+        self.assertIn("github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl", push)
+        self.assertIn('git push "git@github.com:${GITHUB_REPOSITORY}.git" HEAD:main', push)
+        self.assertNotIn("x-access-token", self.workflow)
 
     def test_only_generated_paths_are_staged(self):
         self.assertNotIn("git add -A", self.workflow)

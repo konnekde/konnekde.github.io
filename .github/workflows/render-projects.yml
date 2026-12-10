@@ -8,8 +8,9 @@ on:
   push:
     branches: [main]
 
+# The push uses the RENDER_DEPLOY_KEY deploy key (the only bypass of main's pull-request rule), so the token only reads.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   render:
@@ -55,11 +56,12 @@ jobs:
       - name: Link the footer version
         run: python3 scripts/footer_version.py
 
-      # Only what the scripts write is staged; besides the render, only the push gets the token.
+      # Only what the scripts write is staged. Only the push gets the deploy key, and it checks GitHub's published
+      # host key (https://api.github.com/meta). Its push starts one more run, which finds nothing to commit.
       - name: Commit and push changes
         id: push
         env:
-          GH_TOKEN: ${{ github.token }}
+          DEPLOY_KEY: ${{ secrets.RENDER_DEPLOY_KEY }}
         run: |
           git add -- fast-crap suitecrm-webhook-addon sitemap.xml index.html impressum_imprint.html 404.html
           if git diff --cached --quiet; then
@@ -69,7 +71,11 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'chore: render pages'
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+          key="$RUNNER_TEMP/deploy_key"
+          ( umask 077; printf '%s\n' "$DEPLOY_KEY" > "$key" )
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          git push "git@github.com:${GITHUB_REPOSITORY}.git" HEAD:main
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
       # Tell IndexNow search engines about the changed pages once GitHub Pages serves them (waits up to 5 minutes).
