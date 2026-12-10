@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGES = ["templates/project.html", "index.html", "impressum_imprint.html", "404.html", "fast-crap/index.html"]
+PAGES = ["templates/project.html", "index.html", "impressum_imprint.html", "404.html", "fast-crap/index.html",
+         "suitecrm-webhook-addon/index.html"]
 FOOTER_PAGES = PAGES
 STAMPED_PAGES = [page for page in PAGES if page != "templates/project.html"]  # the template carries a placeholder
 
@@ -130,7 +131,7 @@ class ProjectTemplate(unittest.TestCase):
     def test_hero_buttons_and_closing_band(self):
         page = read("templates/project.html")
         self.assertIn('<header class="hero hero-compact">', page)
-        self.assertIn('class="btn btn-coral" href="#user-content-installation">Get started</a>', page)
+        self.assertIn('class="btn btn-coral" href="#{{get_started}}">Get started</a>', page)
         self.assertIn('class="btn btn-on-dark" href="https://github.com/{{repo}}">GitHub</a>', page)
         band = page[page.index('<section class="dot-band">'):]
         self.assertIn('href="https://github.com/{{repo}}/releases/latest">Get {{name}}</a>', band)
@@ -146,6 +147,9 @@ class ProjectTemplate(unittest.TestCase):
         page = read("fast-crap/index.html")
         self.assertIn('href="#user-content-installation"', page)
         self.assertIn('id="user-content-installation"', page)
+        addon = read("suitecrm-webhook-addon/index.html")
+        self.assertIn('href="#user-content-1-install-the-add-on"', addon)
+        self.assertIn('id="user-content-1-install-the-add-on"', addon)
 
 
 class CopyButton(unittest.TestCase):
@@ -186,6 +190,8 @@ class LlmsTxt(unittest.TestCase):
         self.assertIn("- [fast-crap](https://konnek.tech/fast-crap/): CRAP metric for Java 21+, CLI and Maven plugin, crap4j alternative", text)
         self.assertIn("https://raw.githubusercontent.com/konnekde/fast-crap/main/README.md", text)
         self.assertIn("tech.konnek.fast-crap", text)
+        self.assertIn("- [suitecrm-webhook-addon](https://konnek.tech/suitecrm-webhook-addon/): SuiteCRM 8 add-on that sends signed webhook messages to konnek", text)
+        self.assertIn("https://raw.githubusercontent.com/konnekde/suitecrm-webhook-addon/main/README.md", text)
 
 
 class Stylesheet(unittest.TestCase):
@@ -286,6 +292,9 @@ class StartPageProjects(unittest.TestCase):
         self.assertIn('<div class="grid grid-projects">', page)
         self.assertIn('<h3><a href="fast-crap/">fast-crap</a></h3>', page)
         self.assertIn('Read about fast-crap</a>', page)
+        self.assertIn('<h3><a href="suitecrm-webhook-addon/">suitecrm-webhook-addon</a></h3>', page)
+        self.assertIn('Read about suitecrm-webhook-addon</a>', page)
+        self.assertIn('<a href="https://github.com/konnekde/suitecrm-webhook-addon">GitHub</a>', page)
         self.assertNotIn(">Read more<", page)
 
     def test_card_styles(self):
@@ -325,7 +334,7 @@ class Workflow(unittest.TestCase):
 
     def test_only_generated_paths_are_staged(self):
         self.assertNotIn("git add -A", self.workflow)
-        self.assertIn("git add -- fast-crap sitemap.xml index.html impressum_imprint.html 404.html", self.workflow)
+        self.assertIn("git add -- fast-crap suitecrm-webhook-addon sitemap.xml index.html impressum_imprint.html 404.html", self.workflow)
 
     def test_every_push_renders_so_the_footer_version_follows_the_commit(self):
         self.assertNotIn("paths:", self.workflow)

@@ -7,3 +7,5 @@
 - [fast-crap](https://konnek.tech/fast-crap/): CRAP metric for Java 21+, CLI and Maven plugin, crap4j alternative
 - [fast-crap README (Markdown)](https://raw.githubusercontent.com/konnekde/fast-crap/main/README.md): the full documentation as plain Markdown
 - Maven coordinates: group `tech.konnek.fast-crap`, plugin artifact `fast-crap-maven-plugin` on Maven Central
+- [suitecrm-webhook-addon](https://konnek.tech/suitecrm-webhook-addon/): SuiteCRM 8 add-on that sends signed webhook messages to konnek
+- [suitecrm-webhook-addon README (Markdown)](https://raw.githubusercontent.com/konnekde/suitecrm-webhook-addon/main/README.md): the full documentation as plain Markdown

@@ -1,0 +1,16 @@
+<p><strong>suitecrm-webhook-addon</strong> is an add-on for SuiteCRM 8 (Community Edition) that starts a konnektor in <a href="https://konnek.de/en/contact/">konnek</a> whenever something happens to a record. A SuiteCRM administrator installs it in a few clicks, without writing any code.</p>
+
+<h2>Who it is for</h2>
+<p>You run SuiteCRM 8 and want your other tools to react when a lead, contact, account or case changes. You pick the modules and events, SuiteCRM sends a message for each one, and konnek takes it from there. Only an administrator can install the add-on, test a connection and send messages again.</p>
+
+<h2>When to use it</h2>
+<p>Use it when a change in SuiteCRM should start a konnektor right away: a new lead, a contact added to a company, a record that was deleted. A module is watched only while it has an active subscription, so the rest of SuiteCRM is left alone, and saving a record never waits for konnek because each message goes into a queue and is sent by a background PHP process. To check the connection, send a test message from the subscription.</p>
+
+<h2>What you get</h2>
+<ul>
+  <li>A JSON message with the whole record for five events: created, updated, deleted, linked and unlinked. Password, encrypted and sensitive fields are never sent.</li>
+  <li>Signed and authenticated messages: a <code>Bearer</code> key and a <code>Konnek-Signature</code> HMAC-SHA256 header, plus a <code>Konnek-Delivery-Id</code> so konnek accepts a message that is sent twice only once. Keys renew themselves when konnek asks for a new one.</li>
+  <li>A list of every message in Admin, with a reason for each failed one and a button to send it again.</li>
+  <li>One zip file from the latest release, installed with SuiteCRM's Module Loader, with English and German texts, and open source under Apache 2.0.</li>
+</ul>
+<p>The full README follows.</p>

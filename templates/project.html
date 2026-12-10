@@ -50,10 +50,10 @@
         "name": {{name|json}},
         "description": {{description|json}},
         "url": "https://konnek.tech/{{name}}/",
-        "applicationCategory": "DeveloperApplication",
-        "applicationSubCategory": "Static code analysis",
-        "operatingSystem": "Any (Java 21+)",
-        "softwareRequirements": "Java 21 or newer",
+        "applicationCategory": {{category|json}},
+        "applicationSubCategory": {{subcategory|json}},
+        "operatingSystem": {{platform|json}},
+        "softwareRequirements": {{requirements|json}},
         {{software_version|raw}}"downloadUrl": "https://github.com/{{repo}}/releases/latest",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
         "license": "https://www.apache.org/licenses/LICENSE-2.0",
@@ -68,12 +68,11 @@
         "url": "https://konnek.tech/{{name}}/",
         "codeRepository": "https://github.com/{{repo}}",
         "targetProduct": { "@id": "https://konnek.tech/{{name}}/#software" },
-        "programmingLanguage": { "@type": "ComputerLanguage", "name": "Java" },
-        "runtimePlatform": "Java 21+",
+        "programmingLanguage": { "@type": "ComputerLanguage", "name": {{language|json}} },
+        "runtimePlatform": {{runtime|json}},
         "license": "https://www.apache.org/licenses/LICENSE-2.0",
         "sameAs": [
-          "https://github.com/{{repo}}",
-          "{{maven_central}}"
+          "https://github.com/{{repo}}"{{registry_same_as|raw}}
         ],
         "dateModified": "{{lastmod}}",
         "author": { "@id": "https://konnek.de/#organization" },
@@ -124,7 +123,7 @@
       <h1>{{name}}</h1>
       <p class="hero-subtitle">{{subtitle}}</p>
       <div class="hero-actions">
-        <a class="btn btn-coral" href="#user-content-installation">Get started</a>
+        <a class="btn btn-coral" href="#{{get_started}}">Get started</a>
         <a class="btn btn-on-dark" href="https://github.com/{{repo}}">GitHub</a>
       </div>
     </div>
@@ -154,7 +153,7 @@
       <div class="container">
         <div class="dot-band-card">
           <span class="section-label">Next steps</span>
-          <h2>Try {{name}} on your code</h2>
+          <h2>{{closing_heading}}</h2>
           <p>Download the latest release, read the source, or see what else we have shared.</p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="https://github.com/{{repo}}/releases/latest">Get {{name}}</a>
