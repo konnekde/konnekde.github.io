@@ -304,9 +304,15 @@ class WriteIfChanged(unittest.TestCase):
             self.assertTrue(rp.write_if_changed(path, b"b"))
 
 
+PROFILE = ["--category", "DeveloperApplication", "--subcategory", "Static code analysis",
+           "--platform", "Any (Java 21+)", "--requirements", "Java 21 or newer", "--language", "Java",
+           "--runtime", "Java 21+", "--get-started", "user-content-installation",
+           "--closing-heading", "Try {name} on your code"]
+
+
 class Main(unittest.TestCase):
     ARGS = ["demo", "o/demo", "--tagline", "Tag", "--subtitle", "Sub", "--description", "Desc",
-            "--keywords", "alpha, beta"]
+            "--keywords", "alpha, beta", *PROFILE]
 
     BODY = ('<h1>demo</h1>\n<h2>Why</h2><p><a href="#why">w</a>'
             '<img src="docs/a.png" alt="a"></p>')
@@ -400,7 +406,8 @@ def json_ld(page):
 class RealTemplate(unittest.TestCase):
     """Renders templates/project.html itself, with the network mocked."""
     ARGS = ["fast-crap", "konnekde/fast-crap", "--tagline", "CRAP metric", "--subtitle", "Sub",
-            "--description", "Desc", "--keywords", "alpha, beta"]
+            "--description", "Desc", "--keywords", "alpha, beta", *PROFILE,
+            "--registry", "Maven Central", "https://central.sonatype.com/artifact/tech.konnek.fast-crap/fast-crap-maven-plugin"]
     BODY = '<h1>fast-crap</h1><h2>Why</h2><p>text</p>'
 
     def setUp(self):
@@ -411,7 +418,7 @@ class RealTemplate(unittest.TestCase):
         (self.root / "templates" / "project.html").write_bytes((REAL_ROOT / "templates" / "project.html").read_bytes())
         (self.root / "sitemap.xml").write_text("<urlset>\n</urlset>\n", encoding="utf-8")
 
-    def render(self, body=BODY, release=b'{"tag_name": "v1.0.1"}', files=None, commit=None):
+    def render(self, body=BODY, release=b'{"tag_name": "v1.0.1"}', files=None, commit=None, args=None):
         def fetch(url, *args, **kwargs):
             if url.endswith("README.md"):
                 return b"# x\n"
@@ -423,8 +430,8 @@ class RealTemplate(unittest.TestCase):
         with mock.patch.object(rp, "ROOT", self.root), mock.patch.object(rp, "fetch", fetch), \
                 mock.patch.object(rp, "render_markdown", lambda text, repo: body), \
                 mock.patch.object(rp, "site_commit", return_value=commit):
-            rp.main(self.ARGS)
-        return (self.root / "fast-crap" / "index.html").read_text(encoding="utf-8")
+            rp.main(args or self.ARGS)
+        return (self.root / (args or self.ARGS)[0] / "index.html").read_text(encoding="utf-8")
 
     def nodes(self, page):
         graph = json_ld(page)[0]["@graph"]
@@ -481,6 +488,26 @@ class RealTemplate(unittest.TestCase):
         self.assertIn('<a href="https://konnek.de">konnek</a>', box)
         today = datetime.date.today().isoformat()
         self.assertIn(f'<time datetime="{today}">{today}</time>', box)
+
+    def test_the_project_profile_decides_the_software_description_and_the_page_texts(self):
+        args = ["suitecrm-webhook-addon", "konnekde/suitecrm-webhook-addon", "--tagline", "T", "--subtitle", "Sub",
+                "--description", "Desc", "--keywords", "alpha", "--category", "BusinessApplication",
+                "--subcategory", "CRM integration", "--platform", "Any (SuiteCRM 8)",
+                "--requirements", "SuiteCRM 8 with PHP curl", "--language", "PHP", "--runtime", "PHP",
+                "--get-started", "user-content-1-install-the-add-on", "--closing-heading", "Try {name} in SuiteCRM"]
+        page = self.render(args=args)
+        nodes = self.nodes(page)
+        app, source = nodes["SoftwareApplication"], nodes["SoftwareSourceCode"]
+        for key, value in {"applicationCategory": "BusinessApplication", "applicationSubCategory": "CRM integration",
+                           "operatingSystem": "Any (SuiteCRM 8)", "softwareRequirements": "SuiteCRM 8 with PHP curl"}.items():
+            self.assertEqual(value, app[key], key)
+        self.assertEqual({"@type": "ComputerLanguage", "name": "PHP"}, source["programmingLanguage"])
+        self.assertEqual("PHP", source["runtimePlatform"])
+        self.assertEqual(["https://github.com/konnekde/suitecrm-webhook-addon"], source["sameAs"])
+        self.assertIn('class="btn btn-coral" href="#user-content-1-install-the-add-on">Get started</a>', page)
+        self.assertIn("<h2>Try suitecrm-webhook-addon in SuiteCRM</h2>", page)
+        self.assertNotIn("Maven", page)
+        self.assertNotIn("Java 21", page)
 
     def test_without_any_release_the_version_is_left_out_and_the_render_still_works(self):
         page = self.render(release=urllib.error.URLError("offline"))

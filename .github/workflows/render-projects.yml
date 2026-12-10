@@ -34,7 +34,21 @@ jobs:
             --tagline "CRAP metric for Java 21+" \
             --subtitle "Find the Java methods that are risky to change: complex and badly tested." \
             --description "fast-crap is the CRAP metric for Java 21+ and a crap4j alternative: bytecode-based cyclomatic complexity plus JaCoCo code coverage, as a CLI and Maven plugin." \
-            --keywords "CRAP metric, crap4j, crap4j alternative, change risk anti-patterns, cyclomatic complexity, code coverage, JaCoCo, Java 21, Java bytecode, Maven plugin, static analysis, code quality, technical debt, test coverage"
+            --keywords "CRAP metric, crap4j, crap4j alternative, change risk anti-patterns, cyclomatic complexity, code coverage, JaCoCo, Java 21, Java bytecode, Maven plugin, static analysis, code quality, technical debt, test coverage" \
+            --category DeveloperApplication --subcategory "Static code analysis" \
+            --platform "Any (Java 21+)" --requirements "Java 21 or newer" --language Java --runtime "Java 21+" \
+            --get-started user-content-installation --closing-heading "Try {name} on your code" \
+            --registry "Maven Central" "https://central.sonatype.com/artifact/tech.konnek.fast-crap/fast-crap-maven-plugin"
+          python3 scripts/render_project.py suitecrm-webhook-addon konnekde/suitecrm-webhook-addon \
+            --tagline "SuiteCRM 8 webhooks for konnek" \
+            --subtitle "Start a konnektor in konnek whenever something happens to a record in SuiteCRM." \
+            --description "suitecrm-webhook-addon is a SuiteCRM 8 add-on that sends a signed JSON message to konnek whenever a record is created, updated, deleted, linked or unlinked. Install it with the Module Loader." \
+            --keywords "SuiteCRM, SuiteCRM 8, SuiteCRM webhook, SuiteCRM add-on, SuiteCRM integration, webhooks, Module Loader, logic hooks, HMAC-SHA256, konnek, konnektor, PHP" \
+            --category BusinessApplication --subcategory "CRM integration" \
+            --platform "Any (SuiteCRM 8 Community Edition)" \
+            --requirements "SuiteCRM 8 (Community Edition) with PHP curl and exec() enabled" \
+            --language PHP --runtime "PHP (SuiteCRM 8)" \
+            --get-started user-content-1-install-the-add-on --closing-heading "Try {name} in SuiteCRM"
 
       # Index, imprint and 404 are hand-written; only their footer link is rewritten. A daily run changes nothing
       # until someone commits, because render commits ("chore: render ...") are skipped when picking the commit.
@@ -47,7 +61,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add -- fast-crap sitemap.xml index.html impressum_imprint.html 404.html
+          git add -- fast-crap suitecrm-webhook-addon sitemap.xml index.html impressum_imprint.html 404.html
           if git diff --cached --quiet; then
             exit 0
           fi

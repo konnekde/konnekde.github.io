@@ -2,6 +2,8 @@
 """Render a project's GitHub README into <name>/index.html (stdlib only).
 
 usage: render_project.py NAME OWNER/REPO --tagline T --subtitle S --description D --keywords K
+           --category C --subcategory C --platform P --requirements R --language L --runtime R
+           --get-started ID --closing-heading H [--registry NAME URL]
 
 The README comes from the repo's main branch and is rendered by GitHub's Markdown API, so it looks
 like on github.com. Files are written only when their bytes changed; the page's <lastmod> in
@@ -26,7 +28,6 @@ from footer_version import footer_html, site_commit
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = "https://konnek.tech"
-MAVEN_CENTRAL = "https://central.sonatype.com/artifact/tech.konnek.fast-crap/fast-crap-maven-plugin"
 RELEASE_TAG = re.compile(r"v?\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.-]+)?")
 USER_AGENT = "konnekde-render-project"
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"}
@@ -265,15 +266,24 @@ def previous_release(path):
     return match.group(1) or None if match else None
 
 
-def release_fragments(repo, tag):
+def registry_fragments(registry):
+    """Template values for the optional package registry (name, url): the JSON-LD sameAs entry and the fact-box suffix."""
+    if not registry:
+        return {"registry_same_as": "", "registry_fact": ""}
+    name, url = registry
+    return {"registry_same_as": f',\n          {json.dumps(url)}',
+            "registry_fact": f' (<a href="{html.escape(url, quote=True)}">{html.escape(name)}</a>)'}
+
+
+def release_fragments(repo, tag, registry_fact):
     """Template values that depend on the release: its comment, the fact-box item and the JSON-LD version line."""
     if not tag:
         return {"release": "", "release_fact": "", "software_version": ""}
     link = f"https://github.com/{html.escape(repo, quote=True)}/releases/tag/{html.escape(tag, quote=True)}"
     return {
         "release": tag,
-        "release_fact": f'<li><span class="facts-label">Latest release</span> <a href="{link}">{html.escape(tag)}</a> '
-                        f'(<a href="{MAVEN_CENTRAL}">Maven Central</a>)</li>',
+        "release_fact": f'<li><span class="facts-label">Latest release</span> <a href="{link}">{html.escape(tag)}</a>'
+                        f'{registry_fact}</li>',
         "software_version": f'"softwareVersion": {json.dumps(tag.removeprefix("v"))},\n        ',
     }
 
@@ -314,6 +324,15 @@ def main(argv=None):
     parser.add_argument("--subtitle", required=True, help="line under the page heading")
     parser.add_argument("--description", required=True, help="meta and structured-data description")
     parser.add_argument("--keywords", required=True, help="comma-separated meta and structured-data keywords")
+    parser.add_argument("--category", required=True, help="schema.org applicationCategory, e.g. DeveloperApplication")
+    parser.add_argument("--subcategory", required=True, help="schema.org applicationSubCategory")
+    parser.add_argument("--platform", required=True, help="schema.org operatingSystem")
+    parser.add_argument("--requirements", required=True, help="schema.org softwareRequirements")
+    parser.add_argument("--language", required=True, help="programming language of the source")
+    parser.add_argument("--runtime", required=True, help="schema.org runtimePlatform")
+    parser.add_argument("--get-started", required=True, help="id of the README heading the Get started button jumps to")
+    parser.add_argument("--closing-heading", required=True, help="heading of the closing band; {name} is the project name")
+    parser.add_argument("--registry", nargs=2, metavar=("NAME", "URL"), help="package registry page, linked from the facts and the structured data")
     args = parser.parse_args(argv)
 
     page_path = ROOT / args.name / "index.html"
@@ -332,12 +351,16 @@ def main(argv=None):
     lastmod = today if content_changed else sitemap_lastmod(sitemap.read_text(encoding="utf-8"), args.name) or today
     commit = site_commit(ROOT)
     template = (ROOT / "templates" / "project.html").read_text(encoding="utf-8")
+    registry = registry_fragments(args.registry)
     page = fill_template(template, {
         "name": args.name, "repo": args.repo, "tagline": args.tagline,
         "subtitle": args.subtitle, "description": args.description, "keywords": args.keywords,
-        "content": body, "digest": digest, "intro": intro, "lastmod": lastmod, "maven_central": MAVEN_CENTRAL,
+        "content": body, "digest": digest, "intro": intro, "lastmod": lastmod,
+        "category": args.category, "subcategory": args.subcategory, "platform": args.platform,
+        "requirements": args.requirements, "language": args.language, "runtime": args.runtime,
+        "get_started": args.get_started, "closing_heading": args.closing_heading.replace("{name}", args.name),
         "footer_version": footer_html(*commit) if commit else "",
-        **release_fragments(args.repo, release),
+        **registry, **release_fragments(args.repo, release, registry["registry_fact"]),
     })
 
     changed = write_if_changed(page_path, page.encode())
