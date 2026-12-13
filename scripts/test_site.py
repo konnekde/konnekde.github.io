@@ -190,7 +190,7 @@ class LlmsTxt(unittest.TestCase):
         self.assertIn("- [fast-crap](https://konnek.tech/fast-crap/): CRAP metric for Java 21+, CLI and Maven plugin, crap4j alternative", text)
         self.assertIn("https://raw.githubusercontent.com/konnekde/fast-crap/main/README.md", text)
         self.assertIn("tech.konnek.fast-crap", text)
-        self.assertIn("- [suitecrm-webhook-addon](https://konnek.tech/suitecrm-webhook-addon/): SuiteCRM 8 add-on that sends signed webhook messages to konnek", text)
+        self.assertIn("- [suitecrm-webhook-addon](https://konnek.tech/suitecrm-webhook-addon/): SuiteCRM 8 and 7.15 add-on that sends signed webhook messages to konnek", text)
         self.assertIn("https://raw.githubusercontent.com/konnekde/suitecrm-webhook-addon/main/README.md", text)
 
 
