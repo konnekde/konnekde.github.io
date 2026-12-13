@@ -41,14 +41,14 @@ jobs:
             --get-started user-content-installation --closing-heading "Try {name} on your code" \
             --registry "Maven Central" "https://central.sonatype.com/artifact/tech.konnek.fast-crap/fast-crap-maven-plugin"
           python3 scripts/render_project.py suitecrm-webhook-addon konnekde/suitecrm-webhook-addon \
-            --tagline "SuiteCRM 8 webhooks for konnek" \
+            --tagline "SuiteCRM 8 and 7.15 webhooks for konnek" \
             --subtitle "Start a konnektor in konnek whenever something happens to a record in SuiteCRM." \
-            --description "suitecrm-webhook-addon is a SuiteCRM 8 add-on that sends a signed JSON message to konnek whenever a record is created, updated, deleted, linked or unlinked. Install it with the Module Loader." \
-            --keywords "SuiteCRM, SuiteCRM 8, SuiteCRM webhook, SuiteCRM add-on, SuiteCRM integration, webhooks, Module Loader, logic hooks, HMAC-SHA256, konnek, konnektor, PHP" \
+            --description "suitecrm-webhook-addon is a SuiteCRM 8 and 7.15 add-on that sends a signed JSON message to konnek whenever a record is created, updated, deleted, linked or unlinked. Install it with the Module Loader." \
+            --keywords "SuiteCRM, SuiteCRM 8, SuiteCRM 7.15, SuiteCRM 7, SuiteCRM webhook, SuiteCRM add-on, SuiteCRM integration, webhooks, Module Loader, logic hooks, HMAC-SHA256, konnek, konnektor, PHP" \
             --category BusinessApplication --subcategory "CRM integration" \
-            --platform "Any (SuiteCRM 8 Community Edition)" \
-            --requirements "SuiteCRM 8 (Community Edition) with PHP curl and exec() enabled" \
-            --language PHP --runtime "PHP (SuiteCRM 8)" \
+            --platform "Any (SuiteCRM 8 or 7.15 Community Edition)" \
+            --requirements "SuiteCRM 8 or 7.15 (Community Edition) with PHP 8.2 or newer, PHP curl and exec() enabled" \
+            --language PHP --runtime "PHP 8.2+ (SuiteCRM 8 or 7.15)" \
             --get-started user-content-1-install-the-add-on --closing-heading "Try {name} in SuiteCRM"
 
       # Index, imprint and 404 are hand-written; only their footer link is rewritten. A daily run changes nothing
