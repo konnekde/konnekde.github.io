@@ -6,8 +6,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PAGES = ["templates/project.html", "index.html", "impressum_imprint.html", "404.html", "fast-crap/index.html",
-         "suitecrm-webhook-addon/index.html"]
+PROJECTS = ["fast-crap", "coherence", "suitecrm-webhook-addon", "video-skill", "api-guidelines"]
+PAGES = ["templates/project.html", "index.html", "impressum_imprint.html", "404.html",
+         *(f"{name}/index.html" for name in PROJECTS)]
 FOOTER_PAGES = PAGES
 STAMPED_PAGES = [page for page in PAGES if page != "templates/project.html"]  # the template carries a placeholder
 
@@ -144,12 +145,82 @@ class ProjectTemplate(unittest.TestCase):
         self.assertNotIn("https://github.com/konnekde", nav)
 
     def test_get_started_target_exists_in_the_rendered_page(self):
-        page = read("fast-crap/index.html")
-        self.assertIn('href="#user-content-installation"', page)
-        self.assertIn('id="user-content-installation"', page)
-        addon = read("suitecrm-webhook-addon/index.html")
-        self.assertIn('href="#user-content-1-install-the-add-on"', addon)
-        self.assertIn('id="user-content-1-install-the-add-on"', addon)
+        for name in PROJECTS:
+            with self.subTest(name):
+                page = read(f"{name}/index.html")
+                target = re.search(r'class="btn btn-coral" href="#([^"]+)"', page).group(1)
+                self.assertIn(f'id="{target}"', page)
+
+
+class EveryProject(unittest.TestCase):
+    """A project counts as added when it is in all of these places."""
+
+    def test_has_a_card_on_the_start_page(self):
+        page = read("index.html")
+        for name in PROJECTS:
+            with self.subTest(name):
+                self.assertIn(f'<h3><a href="{name}/">{name}</a></h3>', page)
+                self.assertIn(f'<a href="{name}/">Read about {name}</a>', page)
+                self.assertIn(f'<a href="https://github.com/konnekde/{name}">GitHub</a>', page)
+
+    def test_is_in_the_sitemap_and_in_llms_txt(self):
+        for name in PROJECTS:
+            with self.subTest(name):
+                self.assertIn(f"<loc>https://konnek.tech/{name}/</loc>", read("sitemap.xml"))
+                self.assertIn(f"- [{name}](https://konnek.tech/{name}/): ", read("llms.txt"))
+
+    def test_is_rendered_by_the_script_and_staged_by_the_workflow(self):
+        script = read("scripts/render_all.sh")
+        staged = re.search(r"git add -- (.*)", read(".github/workflows/render-projects.yml")).group(1).split()
+        for name in PROJECTS:
+            with self.subTest(name):
+                self.assertRegex(script, rf"python3 scripts/render_(?:project|guide)\.py {name} konnekde/{name} ")
+                self.assertIn(name, staged)
+
+    def test_is_listed_in_the_readme(self):
+        for name in PROJECTS:
+            with self.subTest(name):
+                self.assertIn(f"[{name}](https://konnek.tech/{name}/)", read("README.md"))
+
+    def test_descriptions_fit_a_search_result(self):
+        for name in PROJECTS:
+            with self.subTest(name):
+                description = re.search(r'<meta name="description" content="([^"]*)">', read(f"{name}/index.html")).group(1)
+                self.assertLessEqual(len(description), 200)
+
+    def test_loads_nothing_from_another_host(self):
+        for name in PROJECTS:
+            with self.subTest(name):
+                self.assertNotRegex(read(f"{name}/index.html"), r'<(?:img|script|iframe)\b[^>]*\ssrc="(?:https?:)?//')
+                self.assertNotRegex(read(f"{name}/index.html"), r'<link rel="(?:stylesheet|preload)" href="(?:https?:)?//')
+
+
+class EmbeddedGuide(unittest.TestCase):
+    def test_rules_have_working_links_from_the_overview(self):
+        page = read("api-guidelines/index.html")
+        ids = re.findall(r'\sid="([^"]+)"', page)
+        self.assertEqual(len(ids), len(set(ids)))
+        targets = set(re.findall(r'\shref="#([^"]+)"', page))
+        self.assertGreater(len(targets), 60)
+        self.assertEqual(set(), targets - set(ids))
+
+    def test_its_renderer_runs_in_a_job_of_its_own_without_any_secret(self):
+        workflow = read(".github/workflows/render-projects.yml")
+        job = workflow[workflow.index("\n  guide:\n"):workflow.index("\n  render:\n")]
+        self.assertIn("repository: konnekde/api-guidelines", job)
+        self.assertIn("persist-credentials: false", job)
+        self.assertIn("python3 render/render.py", job)
+        self.assertNotIn("secrets.", job)
+        self.assertNotIn("github.token", job)
+        self.assertNotIn("render/render.py", workflow.replace(job, ""))
+
+    def test_a_broken_guide_does_not_stop_the_other_pages(self):
+        workflow = read(".github/workflows/render-projects.yml")
+        job = workflow[workflow.index("\n  render:\n"):]
+        self.assertIn("    needs: guide\n    if: ${{ !cancelled() }}\n", job)
+        self.assertEqual(1, job.count("if: needs.guide.result == 'success'"))
+        script = (ROOT / "scripts" / "render_all.sh").read_text(encoding="utf-8")
+        self.assertIn('if [ -f "$guide" ]; then', script)
 
 
 class CopyButton(unittest.TestCase):
@@ -187,7 +258,8 @@ class LlmsTxt(unittest.TestCase):
         text = read("llms.txt")
         self.assertTrue(text.startswith("# konnek open source\n\n> "))
         self.assertIn("\n## Projects\n", text)
-        self.assertIn("- [fast-crap](https://konnek.tech/fast-crap/): CRAP metric for Java 21+, CLI and Maven plugin, crap4j alternative", text)
+        self.assertIn("- [fast-crap](https://konnek.tech/fast-crap/): CRAP metric for Java, PHP, JavaScript and TypeScript, "
+                      "CLI, native binaries and Maven plugin, crap4j alternative", text)
         self.assertIn("https://raw.githubusercontent.com/konnekde/fast-crap/main/README.md", text)
         self.assertIn("tech.konnek.fast-crap", text)
         self.assertIn("- [suitecrm-webhook-addon](https://konnek.tech/suitecrm-webhook-addon/): SuiteCRM 8 and 7.15 add-on that sends signed webhook messages to konnek", text)
@@ -253,13 +325,13 @@ class ProjectPageHeader(unittest.TestCase):
             r'<span aria-current="page">\{\{name\}\}</span>\s*</nav>')
 
     def test_subtitle_is_a_benefit_line(self):
-        self.assertIn('--subtitle "Find the Java methods that are risky to change: complex and badly tested."',
-                      read(".github/workflows/render-projects.yml"))
+        self.assertIn('--subtitle "Find the code that is risky to change: complex and badly tested."',
+                      read("scripts/render_all.sh"))
 
 
 class StartPageHeader(unittest.TestCase):
-    DESCRIPTION = ("Open source integrations, tools and AI skills from konnek, starting with fast-crap, "
-                   "the CRAP metric for Java 21+ (CLI and Maven plugin).")
+    DESCRIPTION = ("Open source from konnek: fast-crap (CRAP metric), Coherence for Java, SuiteCRM webhooks, "
+                   "a Claude Code skill for videos and an API guide.")
     TITLE = "konnek open source \u2013 integrations, tools and AI skills"
 
     def test_title_h1_and_product_line(self):
@@ -320,9 +392,11 @@ class Workflow(unittest.TestCase):
     def setUp(self):
         self.workflow = read(".github/workflows/render-projects.yml")
 
-    def test_checkout_is_pinned_to_a_commit_without_persisted_credentials(self):
-        self.assertRegex(self.workflow, r"uses: actions/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+")
-        self.assertIn("persist-credentials: false", self.workflow)
+    def test_actions_are_pinned_to_a_commit_and_no_checkout_persists_credentials(self):
+        uses = re.findall(r"uses: (.*)", self.workflow)
+        for action in uses:
+            self.assertRegex(action, r"^actions/[a-z-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$")
+        self.assertEqual(sum("checkout@" in action for action in uses), self.workflow.count("persist-credentials: false"))
 
     def test_the_token_reaches_only_the_render_and_can_only_read(self):
         render = self.workflow[self.workflow.index("name: Render projects"):self.workflow.index("name: Link")]
@@ -344,14 +418,14 @@ class Workflow(unittest.TestCase):
 
     def test_only_generated_paths_are_staged(self):
         self.assertNotIn("git add -A", self.workflow)
-        self.assertIn("git add -- fast-crap suitecrm-webhook-addon sitemap.xml index.html impressum_imprint.html 404.html", self.workflow)
+        self.assertIn(f"git add -- {' '.join(PROJECTS)} sitemap.xml index.html impressum_imprint.html 404.html", self.workflow)
 
     def test_every_push_renders_so_the_footer_version_follows_the_commit(self):
         self.assertNotIn("paths:", self.workflow)
         self.assertIn("fetch-depth: 0", self.workflow)
 
     def test_footer_of_the_hand_written_pages_is_stamped_after_the_render(self):
-        self.assertLess(self.workflow.index("scripts/render_project.py"), self.workflow.index("scripts/footer_version.py"))
+        self.assertLess(self.workflow.index("scripts/render_all.sh"), self.workflow.index("scripts/footer_version.py"))
         self.assertLess(self.workflow.index("scripts/footer_version.py"), self.workflow.index("git add --"))
 
     def test_the_render_commit_is_one_the_footer_version_skips(self):

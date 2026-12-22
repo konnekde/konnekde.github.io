@@ -1,0 +1,48 @@
+.embedded {
+p{max-width:none}.logo{display:inline;gap:normal}.logo svg{display:inline}pre{margin-block:1em}
+/* Copyright 2026 konnek (https://konnek.de). All rights reserved. This design is proprietary to konnek.de and not
+   covered by the Apache License of this repository, see NOTICE. */
+/* Colours are those of konnek.tech (:root in konnekde.github.io/style.css). The site has no dark mode and no
+   pale blue, so --s and the dark values are mixed from its navy: light value first, dark value second. */
+&{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0f1637);--ink:light-dark(#1b1b1b,#ffffff);--mute:light-dark(#555555,rgba(255,255,255,.85));
+--ice:light-dark(#f2f4fa,#1e2b6e);--line:light-dark(#e0e0e0,#4b558b);--accent:#ff7a59;--link:light-dark(#2e3a8c,#b4bdf0);--focus:light-dark(#2e3a8c,#ffffff);
+--m:light-dark(#2e3a8c,#ffffff);--mt:light-dark(#ffffff,#1e2b6e);--s:light-dark(#8289ba,#969cc6);--st:#1b1b1b;--d:#ff7a59;--dt:#1b1b1b;
+--code:light-dark(rgba(46,58,140,.1),rgba(255,255,255,.12));--target:light-dark(rgba(255,122,89,.2),rgba(255,122,89,.3));--pre:#1e2b6e;--pret:#ffffff}
+&[data-theme=light]{color-scheme:light}&[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+&{scroll-padding-top:20px}
+&{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Outfit,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.band>*{max-width:1000px;margin-inline:auto}
+header,.alt{background:var(--ice)}
+/* The logo is part of the title: its letters are 36 of 49.88 units high in font size and stand on line 37.8. */
+.logo,.logo:hover{color:inherit;text-decoration:none}.logo svg{width:auto;height:1.3856em;vertical-align:-.3356em}
+/* As on konnek.de */
+.brand,.brand:hover{color:inherit;font-family:"Space Grotesk",Outfit,sans-serif;font-weight:400;letter-spacing:.03em;text-decoration:underline max(.09em,2px) var(--accent);text-underline-offset:.2em;text-decoration-skip-ink:none;white-space:nowrap}
+.t,h1,h2{font-family:"Space Grotesk",Outfit,sans-serif;font-weight:500;line-height:1.1;margin:0}
+.t{font-size:clamp(34px,6vw,52px);font-weight:400;margin-inline:auto}.lead{max-width:1000px;margin-block:14px 28px}
+h1{font-size:clamp(28px,4vw,38px);margin-block:24px 16px}h2{font-size:25px;margin-block:44px 12px}
+/* Only the name konnek is underlined; other links show by colour, and by a line while the mouse is on them. */
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:3px}a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+p{margin-block:0 14px;overflow-wrap:anywhere}article>p{max-width:1000px}
+#licence{margin-bottom:32px;font-size:15px}#licence h2{font-size:20px;margin:0 0 8px}#licence p{margin-bottom:8px}
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:32px}
+.map h2{margin:0 0 4px}.map ul{list-style:none;margin:0;padding:0}.map li{padding:9px 0;border-top:1px solid var(--line)}
+.map li>a{font-size:15px;text-decoration:none}.map span{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.map span a{width:25px;height:25px;border-radius:4px}.m{--c:var(--m);--ct:var(--mt)}.s{--c:var(--s);--ct:var(--st)}.d{--c:var(--d);--ct:var(--dt)}
+.map span a,.key i{background:var(--c)}
+.key{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-block:22px 0}.key span{display:flex;align-items:center;gap:8px}.key i{width:16px;height:16px;border-radius:3px}
+.scroll,pre{overflow-x:auto}nav{display:flex;gap:22px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:15px}nav a{flex:none;padding-block:8px}
+ul{padding-left:22px;margin-block:0 16px}li{margin-block:5px;overflow-wrap:anywhere}
+.rules{list-style:none;padding:0}.rules>li{display:grid;grid-template-columns:48px 70px minmax(0,1fr);gap:4px 14px;align-items:baseline;margin:0;padding:12px 0;border-top:1px solid var(--line)}
+.rules>li:target{background:var(--target)}
+.no{color:var(--mute);font-size:14px;text-decoration:none}.lv{background:var(--c);color:var(--ct);font-size:14px;font-weight:600;border-radius:4px;padding:2px 0;text-align:center}
+.rules ul{margin-block:8px 0}small{display:block;color:var(--mute);font-size:14px}.rules li li small{display:inline}
+code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em}code{background:var(--code);padding:1px 5px;border-radius:3px}
+pre{background:var(--pre);color:var(--pret);padding:16px 18px;border-radius:6px;border:1px solid var(--line)}
+details{margin-top:4px}details[open]{padding-bottom:8px}details p{margin-block:8px 12px}details pre{margin-block:0 14px}
+summary{cursor:pointer;width:max-content;padding:8px 0;font-size:15px;font-weight:600;color:var(--focus)}
+button{font:600 15px Outfit,system-ui,sans-serif;min-height:44px;padding:8px 18px;border:0;border-radius:4px;background:var(--m);color:var(--mt);cursor:pointer}
+summary:focus-visible,button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+@media(max-width:600px){&{font-size:16px}.rules>li{grid-template-columns:44px 66px minmax(0,1fr)}.rules>li>div{grid-column:1/-1}}
+}

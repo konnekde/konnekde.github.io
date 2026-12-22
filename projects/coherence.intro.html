@@ -1,0 +1,15 @@
+<p><strong>Coherence</strong> is for Java teams whose codebase has grown for a while and now does the same job in several ways. It shows where that happens, and it can fail the build when it gets worse.</p>
+
+<h2>Who it is for</h2>
+<p>You work on a Java project with Maven and git, and some classes talk to the database one way, others another way, and nobody decided which one wins. New people, and AI coding agents, copy whichever example they find first. You want to see the spread in numbers before you clean up, and you want to know that it stays clean afterwards.</p>
+
+<h2>When to use it</h2>
+<p>Use it before a larger clean-up to see where it pays off, or in your build to hold the line: set the limits at today&rsquo;s values, and the build fails only when the code gets worse. Coherence knows no rules of its own. You name the competing ways in a small profile file, <code>coherence.json</code>, and it counts how they are spread.</p>
+
+<h2>What you get</h2>
+<ul>
+  <li>An HTML report with a score, the classes that use the most others or are used by the most, and a class map you can zoom.</li>
+  <li>A history over past commits that shows which switches from one way to another are still moving and which stopped half-way.</li>
+  <li>A command-line tool and a Maven plugin, open source under Apache 2.0. Both read only what is committed and leave your repository as it was.</li>
+</ul>
+<p>The full README follows.</p>

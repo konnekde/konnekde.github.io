@@ -13,6 +13,7 @@ just the template did. The latest release comes from one unauthenticated GitHub 
 version of the current page stays, or is left out. An intro file is inserted above the README.
 """
 import argparse
+import base64
 import datetime
 import hashlib
 import html
@@ -20,6 +21,7 @@ import json
 import os
 import re
 import struct
+import sys
 import urllib.request
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
@@ -170,6 +172,42 @@ def drop_unsafe_svgs(page, files):
         {name: data for name, data in files.items() if name not in unsafe}
 
 
+def is_external(url):
+    return bool(urlparse(url).netloc)
+
+
+def drop_external_images(page):
+    """The page's policy blocks images from other hosts: a paragraph of nothing but badges goes, any other
+    external image becomes its alt text."""
+    def drop_badges(match):
+        sources = re.findall(r'<img\b[^>]*?\ssrc="([^"]*)"', match.group(0))
+        only_images = not re.sub(r"</?(?:p|a|img)\b[^>]*>", "", match.group(0)).strip()
+        return "" if sources and only_images and all(map(is_external, sources)) else match.group(0)
+    return replace_images_with_alt_text(re.sub(r"<p\b[^>]*>.*?</p>\s*", drop_badges, page, flags=re.S), is_external)
+
+
+def draw_diagrams(page, folder, repo):
+    """GitHub's API returns a Mermaid diagram as source code. The site shows the SVG drawn from it by hand,
+    <folder>/<first 12 digits of the source's SHA-256>.svg, with the SVG's <title> as alt text: (page, files).
+    A changed or new diagram has no drawing yet; it becomes a link to GitHub until somebody draws it."""
+    files = {}
+
+    def draw(match):
+        source = html.unescape(re.sub(r"<[^>]+>", "", match.group(1))).strip()
+        drawing = folder / (hashlib.sha256(source.encode()).hexdigest()[:12] + ".svg")
+        if not drawing.exists():
+            print(f"warning: no drawing for a diagram of {repo}, expected {drawing}", file=sys.stderr)
+            return f'<p><a href="https://github.com/{html.escape(repo, quote=True)}#readme">See the diagram on GitHub</a></p>'
+        data = drawing.read_bytes()
+        title = re.search(r"<title\b[^>]*>([^<]*)</title>", data.decode("utf-8"))
+        name = f"diagram-{drawing.name}"
+        files[name] = data
+        return f'<p><img src="{name}" alt="{html.escape(html.unescape(title.group(1)), quote=True) if title else ""}"></p>'
+
+    pattern = r'<div class="highlight highlight-source-mermaid"><pre\b[^>]*>(.*?)</pre></div>'
+    return re.sub(pattern, draw, page, flags=re.S), files
+
+
 def tidy_markup(page):
     """Scrollable <pre> and tables (plus GitHub's wrapper element, absent from the Markdown API output) get
     tabindex for keyboard scrolling in Safari; image links stay in the same tab."""
@@ -239,6 +277,12 @@ def previous_digest(path):
     return match.group(1) if match else None
 
 
+def select_blocks(template, names):
+    """Lines between {{#name}} and {{/name}} (each on a line of its own, not nested) stay only when `names` has the name."""
+    return re.sub(r"[ \t]*\{\{#(\w+)\}\}\n(.*?)[ \t]*\{\{/\1\}\}\n",
+                  lambda m: m.group(2) if m.group(1) in names else "", template, flags=re.S)
+
+
 def fill_template(template, values):
     """{{key}} is HTML-escaped, {{key|json}} a JSON string, {{key|raw}} inserted as is; one pass."""
     def substitute(match):
@@ -276,7 +320,7 @@ def registry_fragments(registry):
 
 
 def release_fragments(repo, tag, registry_fact):
-    """Template values that depend on the release: its comment, the fact-box item and the JSON-LD version line."""
+    """Template values that depend on the release: its comment, the fact-box item and the JSON-LD version and download."""
     if not tag:
         return {"release": "", "release_fact": "", "software_version": ""}
     link = f"https://github.com/{html.escape(repo, quote=True)}/releases/tag/{html.escape(tag, quote=True)}"
@@ -284,8 +328,13 @@ def release_fragments(repo, tag, registry_fact):
         "release": tag,
         "release_fact": f'<li><span class="facts-label">Latest release</span> <a href="{link}">{html.escape(tag)}</a>'
                         f'{registry_fact}</li>',
-        "software_version": f'"softwareVersion": {json.dumps(tag.removeprefix("v"))},\n        ',
+        "software_version": f'"softwareVersion": {json.dumps(tag.removeprefix("v"))},\n        '
+                            f'"downloadUrl": {json.dumps(f"https://github.com/{repo}/releases/latest")},\n        ',
     }
+
+
+def script_hash(script):
+    return "'sha256-" + base64.b64encode(hashlib.sha256(script.encode()).digest()).decode() + "'"
 
 
 def read_intro(name):
@@ -316,51 +365,46 @@ def write_if_changed(path, data):
     return True
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def page_parser(description):
+    """The arguments that every kind of page needs."""
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("name", help="folder and URL path of the page, e.g. fast-crap")
     parser.add_argument("repo", help="GitHub repository, e.g. konnekde/fast-crap")
     parser.add_argument("--tagline", required=True, help="after the name in the page title")
     parser.add_argument("--subtitle", required=True, help="line under the page heading")
     parser.add_argument("--description", required=True, help="meta and structured-data description")
     parser.add_argument("--keywords", required=True, help="comma-separated meta and structured-data keywords")
-    parser.add_argument("--category", required=True, help="schema.org applicationCategory, e.g. DeveloperApplication")
-    parser.add_argument("--subcategory", required=True, help="schema.org applicationSubCategory")
-    parser.add_argument("--platform", required=True, help="schema.org operatingSystem")
-    parser.add_argument("--requirements", required=True, help="schema.org softwareRequirements")
-    parser.add_argument("--language", required=True, help="programming language of the source")
-    parser.add_argument("--runtime", required=True, help="schema.org runtimePlatform")
-    parser.add_argument("--get-started", required=True, help="id of the README heading the Get started button jumps to")
+    parser.add_argument("--get-started", required=True, help="id of the element the first button jumps to")
     parser.add_argument("--closing-heading", required=True, help="heading of the closing band; {name} is the project name")
-    parser.add_argument("--registry", nargs=2, metavar=("NAME", "URL"), help="package registry page, linked from the facts and the structured data")
-    args = parser.parse_args(argv)
+    return parser
 
+
+def publish(args, kind, content, files, intro="", registry=None, script="", **values):
+    """Fill templates/project.html and write <name>/index.html, its files and the sitemap entry.
+
+    `kind` names the template blocks to keep: "tool" (a README) or "guide" (an embedded page). `script` is an inline
+    script within `content`; the page's policy allows it by its hash.
+    """
     page_path = ROOT / args.name / "index.html"
     sitemap = ROOT / "sitemap.xml"
-    readme = fetch(f"https://raw.githubusercontent.com/{args.repo}/main/README.md").decode()
-    body, images = rewrite_links(fix_anchors(add_heading_ids(drop_title(render_markdown(readme, args.repo)))), args.repo)
-    files = {local: fetch(url) for local, url in images.items()}
-    body, files = drop_unsafe_svgs(body, files)
-    body = wrap_toc(tidy_markup(add_image_attributes(body, {local: image_size(data) for local, data in files.items()})))
-    intro = read_intro(args.name)
     release = latest_release(args.repo, previous_release(page_path))
-    digest = content_digest("\0".join((intro, release or "", body)), files)
+    digest = content_digest("\0".join((intro, release or "", content)), files)
 
     content_changed = digest != previous_digest(page_path)
     today = datetime.date.today().isoformat()
     lastmod = today if content_changed else sitemap_lastmod(sitemap.read_text(encoding="utf-8"), args.name) or today
     commit = site_commit(ROOT)
     template = (ROOT / "templates" / "project.html").read_text(encoding="utf-8")
-    registry = registry_fragments(args.registry)
-    page = fill_template(template, {
+    registry = registry_fragments(registry)
+    if script:
+        template = template.replace("script-src ", f"script-src {script_hash(script)} ", 1)
+    page = fill_template(select_blocks(template, {kind, "release" if release else "no_release"}), {
         "name": args.name, "repo": args.repo, "tagline": args.tagline,
         "subtitle": args.subtitle, "description": args.description, "keywords": args.keywords,
-        "content": body, "digest": digest, "intro": intro, "lastmod": lastmod,
-        "category": args.category, "subcategory": args.subcategory, "platform": args.platform,
-        "requirements": args.requirements, "language": args.language, "runtime": args.runtime,
+        "content": content, "digest": digest, "intro": intro, "lastmod": lastmod,
         "get_started": args.get_started, "closing_heading": args.closing_heading.replace("{name}", args.name),
         "footer_version": footer_html(*commit) if commit else "",
-        **registry, **release_fragments(args.repo, release, registry["registry_fact"]),
+        **values, **registry, **release_fragments(args.repo, release, registry["registry_fact"]),
     })
 
     changed = write_if_changed(page_path, page.encode())
@@ -370,6 +414,29 @@ def main(argv=None):
     if content_changed:
         sitemap.write_text(update_sitemap(sitemap.read_text(encoding="utf-8"), args.name, today), encoding="utf-8")
     print(f"{args.name}: {'updated' if changed else 'unchanged'}")
+
+
+def main(argv=None):
+    parser = page_parser(__doc__.splitlines()[0])
+    parser.add_argument("--category", required=True, help="schema.org applicationCategory, e.g. DeveloperApplication")
+    parser.add_argument("--subcategory", required=True, help="schema.org applicationSubCategory")
+    parser.add_argument("--platform", required=True, help="schema.org operatingSystem")
+    parser.add_argument("--requirements", required=True, help="schema.org softwareRequirements")
+    parser.add_argument("--language", required=True, help="programming language of the source")
+    parser.add_argument("--runtime", required=True, help="schema.org runtimePlatform")
+    parser.add_argument("--registry", nargs=2, metavar=("NAME", "URL"), help="package registry page, linked from the facts and the structured data")
+    args = parser.parse_args(argv)
+
+    readme = fetch(f"https://raw.githubusercontent.com/{args.repo}/main/README.md").decode()
+    body = drop_external_images(drop_title(render_markdown(readme, args.repo)))
+    body, images = rewrite_links(fix_anchors(add_heading_ids(body)), args.repo)
+    body, diagrams = draw_diagrams(body, ROOT / "projects" / f"{args.name}.diagrams", args.repo)
+    files = {local: fetch(url) for local, url in images.items()} | diagrams
+    body, files = drop_unsafe_svgs(body, files)
+    body = wrap_toc(tidy_markup(add_image_attributes(body, {local: image_size(data) for local, data in files.items()})))
+    publish(args, "tool", body, files, read_intro(args.name), args.registry,
+            category=args.category, subcategory=args.subcategory, platform=args.platform,
+            requirements=args.requirements, language=args.language, runtime=args.runtime)
 
 
 if __name__ == "__main__":
