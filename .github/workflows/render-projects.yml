@@ -13,7 +13,30 @@ permissions:
   contents: read
 
 jobs:
+  # api-guidelines renders its page itself. Its code runs in this job of its own, which holds no secret and hands over
+  # only the finished HTML file: the job below, which gets the deploy key, never runs code from another repository.
+  guide:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: konnekde/api-guidelines
+          persist-credentials: false
+
+      - name: Render the guide
+        run: python3 render/render.py
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guide
+          path: target/index.html
+          if-no-files-found: error
+          retention-days: 1
+
+  # Runs also when the guide failed: its page then stays as it is, and the others are rendered.
   render:
+    needs: guide
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       # Full history: the footer version is the latest non-render commit, not necessarily HEAD.
@@ -25,31 +48,19 @@ jobs:
       - name: Test the render script
         run: python3 -m unittest discover -s scripts
 
+      - name: Fetch the rendered guide
+        if: needs.guide.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: guide
+          path: ${{ runner.temp }}/guide
+
       # The GitHub API allows 60 unauthenticated calls an hour per runner IP, shared with other users; the token
-      # raises that limit. The script only fetches and escapes the README, it never runs anything from it.
+      # raises that limit. The scripts only fetch and escape READMEs, they never run anything from them.
       - name: Render projects
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          python3 scripts/render_project.py fast-crap konnekde/fast-crap \
-            --tagline "CRAP metric for Java 21+" \
-            --subtitle "Find the Java methods that are risky to change: complex and badly tested." \
-            --description "fast-crap is the CRAP metric for Java 21+ and a crap4j alternative: bytecode-based cyclomatic complexity plus JaCoCo code coverage, as a CLI and Maven plugin." \
-            --keywords "CRAP metric, crap4j, crap4j alternative, change risk anti-patterns, cyclomatic complexity, code coverage, JaCoCo, Java 21, Java bytecode, Maven plugin, static analysis, code quality, technical debt, test coverage" \
-            --category DeveloperApplication --subcategory "Static code analysis" \
-            --platform "Any (Java 21+)" --requirements "Java 21 or newer" --language Java --runtime "Java 21+" \
-            --get-started user-content-installation --closing-heading "Try {name} on your code" \
-            --registry "Maven Central" "https://central.sonatype.com/artifact/tech.konnek.fast-crap/fast-crap-maven-plugin"
-          python3 scripts/render_project.py suitecrm-webhook-addon konnekde/suitecrm-webhook-addon \
-            --tagline "SuiteCRM 8 and 7.15 webhooks for konnek" \
-            --subtitle "Start a konnektor in konnek whenever something happens to a record in SuiteCRM." \
-            --description "suitecrm-webhook-addon is a SuiteCRM 8 and 7.15 add-on that sends a signed JSON message to konnek whenever a record is created, updated, deleted, linked or unlinked. Install it with the Module Loader." \
-            --keywords "SuiteCRM, SuiteCRM 8, SuiteCRM 7.15, SuiteCRM 7, SuiteCRM webhook, SuiteCRM add-on, SuiteCRM integration, webhooks, Module Loader, logic hooks, HMAC-SHA256, konnek, konnektor, PHP" \
-            --category BusinessApplication --subcategory "CRM integration" \
-            --platform "Any (SuiteCRM 8 or 7.15 Community Edition)" \
-            --requirements "SuiteCRM 8 or 7.15 (Community Edition) with PHP 8.2 or newer, PHP curl and exec() enabled" \
-            --language PHP --runtime "PHP 8.2+ (SuiteCRM 8 or 7.15)" \
-            --get-started user-content-1-install-the-add-on --closing-heading "Try {name} in SuiteCRM"
+        run: scripts/render_all.sh "$RUNNER_TEMP/guide/index.html"
 
       # Index, imprint and 404 are hand-written; only their footer link is rewritten. A daily run changes nothing
       # until someone commits, because render commits ("chore: render ...") are skipped when picking the commit.
@@ -63,7 +74,7 @@ jobs:
         env:
           DEPLOY_KEY: ${{ secrets.RENDER_DEPLOY_KEY }}
         run: |
-          git add -- fast-crap suitecrm-webhook-addon sitemap.xml index.html impressum_imprint.html 404.html
+          git add -- fast-crap coherence suitecrm-webhook-addon video-skill api-guidelines sitemap.xml index.html impressum_imprint.html 404.html
           if git diff --cached --quiet; then
             exit 0
           fi

@@ -1,5 +1,6 @@
 import datetime
 import hashlib
+import io
 import json
 import os
 import re
@@ -209,6 +210,49 @@ class DropUnsafeSvgs(unittest.TestCase):
         self.assertEqual({"ok.svg", "a.png"}, set(kept))
 
 
+class DropExternalImages(unittest.TestCase):
+    """The page's policy only loads images from konnek.tech itself."""
+
+    def test_a_paragraph_that_only_holds_badges_goes_away(self):
+        badges = ('<p><a href="https://github.com/o/r/actions"><img src="https://github.com/o/r/badge.svg" alt="CI"></a>\n'
+                  '<img src="https://img.shields.io/x" alt="x"></p>\n')
+        self.assertEqual("<p>text</p>", rp.drop_external_images(badges + "<p>text</p>"))
+
+    def test_an_external_image_inside_text_becomes_its_alt_text(self):
+        self.assertEqual("<p>see the map</p>", rp.drop_external_images('<p>see <img src="https://x.example/a.png" alt="the map"></p>'))
+
+    def test_local_images_stay(self):
+        page = '<p><img src="a.png" alt="a"></p>'
+        self.assertEqual(page, rp.drop_external_images(page))
+
+
+class DrawDiagrams(unittest.TestCase):
+    """GitHub's API returns Mermaid as source code; the site shows the drawing in projects/<name>.diagrams/."""
+    BLOCK = ('<div class="highlight highlight-source-mermaid"><pre><span class="pl-k">flowchart</span> LR\n'
+             '  A[One] <span class="pl-k">--&gt;</span> B[Two]</pre></div>')
+    SOURCE = "flowchart LR\n  A[One] --> B[Two]"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.name = hashlib.sha256(self.SOURCE.encode()).hexdigest()[:12] + ".svg"
+
+    def test_a_drawn_diagram_replaces_its_source(self):
+        drawing = svg("<title>One leads to &quot;Two&quot;</title>")
+        (self.folder / self.name).write_bytes(drawing)
+        page, files = rp.draw_diagrams("<p>a</p>" + self.BLOCK + "<p>b</p>", self.folder, "o/r")
+        self.assertEqual(f'<p>a</p><p><img src="diagram-{self.name}" alt="One leads to &quot;Two&quot;"></p><p>b</p>', page)
+        self.assertEqual({f"diagram-{self.name}": drawing}, files)
+
+    def test_a_diagram_nobody_has_drawn_yet_links_to_github_and_names_the_missing_file(self):
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+            page, files = rp.draw_diagrams(self.BLOCK, self.folder, "o/r")
+        self.assertEqual('<p><a href="https://github.com/o/r#readme">See the diagram on GitHub</a></p>', page)
+        self.assertEqual({}, files)
+        self.assertIn(str(self.folder / self.name), stderr.getvalue())
+
+
 class SvgSize(unittest.TestCase):
     def test_width_and_height_attributes_win(self):
         self.assertEqual((800, 400), rp.image_size(svg()))
@@ -274,6 +318,13 @@ class FillTemplate(unittest.TestCase):
             {"d": 'a "b" <c>', "c": "<p>{{d}}</p>"})
         self.assertEqual(
             '<m content="a &quot;b&quot; &lt;c&gt;"> "a \\"b\\" \\u003cc>" <p>{{d}}</p>', out)
+
+
+class SelectBlocks(unittest.TestCase):
+    def test_keeps_the_named_blocks_and_drops_the_others_with_their_lines(self):
+        template = "a\n  {{#tool}}\n  tool\n  {{/tool}}\n  {{#guide}}\n  guide\n  {{/guide}}\nb\n"
+        self.assertEqual("a\n  tool\nb\n", rp.select_blocks(template, {"tool"}))
+        self.assertEqual("a\n  guide\nb\n", rp.select_blocks(template, {"guide"}))
 
 
 SITEMAP = (
@@ -514,7 +565,33 @@ class RealTemplate(unittest.TestCase):
         self.assertNotIn("Latest release", page)
         self.assertNotIn("softwareVersion", page)
         self.assertIn("<!-- release:  -->", page)
-        self.assertEqual("https://github.com/konnekde/fast-crap/releases/latest", self.nodes(page)["SoftwareApplication"]["downloadUrl"])
+
+    def test_without_any_release_nothing_offers_a_download(self):
+        page = self.render(release=urllib.error.HTTPError("u", 404, "Not Found", {}, None))
+        self.assertNotIn("releases/latest", page)
+        self.assertNotIn("Download", page)
+        self.assertNotIn("downloadUrl", self.nodes(page)["SoftwareApplication"])
+        self.assertIn('<a class="btn btn-primary" href="https://github.com/konnekde/fast-crap">View on GitHub</a>', page)
+
+    def test_with_a_release_the_closing_band_offers_it(self):
+        page = self.render()
+        self.assertIn("<p>Download the latest release, read the source, or see what else we have shared.</p>", page)
+        self.assertIn('<a class="btn btn-primary" href="https://github.com/konnekde/fast-crap/releases/latest">Get fast-crap</a>', page)
+        self.assertIn('<a class="btn btn-secondary" href="https://github.com/konnekde/fast-crap">View on GitHub</a>', page)
+        self.assertNotIn("{{", page)
+
+    def test_badges_go_and_a_drawn_diagram_is_shown(self):
+        source = "flowchart LR"
+        drawing = svg("<title>The way</title>")
+        folder = self.root / "projects" / "fast-crap.diagrams"
+        folder.mkdir(parents=True)
+        name = hashlib.sha256(source.encode()).hexdigest()[:12] + ".svg"
+        (folder / name).write_bytes(drawing)
+        page = self.render(body='<h1>x</h1><p><img src="https://x.example/badge.svg" alt="CI"></p>'
+                                f'<div class="highlight highlight-source-mermaid"><pre>{source}</pre></div>')
+        self.assertNotIn("badge.svg", page)
+        self.assertIn(f'<img width="800" height="400" loading="lazy" decoding="async" src="diagram-{name}" alt="The way">', page)
+        self.assertEqual(drawing, (self.root / "fast-crap" / f"diagram-{name}").read_bytes())
 
     def test_a_failing_release_call_keeps_the_version_of_the_current_page(self):
         self.render()
