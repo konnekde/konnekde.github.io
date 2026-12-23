@@ -26,13 +26,28 @@ h1{font-size:clamp(28px,4vw,38px);margin-block:24px 16px}h2{font-size:25px;margi
 a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:3px}a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 p{margin-block:0 14px;overflow-wrap:anywhere}article>p{max-width:1000px}
 #licence{margin-bottom:32px;font-size:15px}#licence h2{font-size:20px;margin:0 0 8px}#licence p{margin-bottom:8px}
-.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:32px}
-.map h2{margin:0 0 4px}.map ul{list-style:none;margin:0;padding:0}.map li{padding:9px 0;border-top:1px solid var(--line)}
-.map li>a{font-size:15px;text-decoration:none}.map span{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
-.map span a{width:25px;height:25px;border-radius:4px}.m{--c:var(--m);--ct:var(--mt)}.s{--c:var(--s);--ct:var(--st)}.d{--c:var(--d);--ct:var(--dt)}
-.map span a,.key i{background:var(--c)}
-.key{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-block:22px 0}.key span{display:flex;align-items:center;gap:8px}.key i{width:16px;height:16px;border-radius:3px}
-.scroll,pre{overflow-x:auto}nav{display:flex;gap:22px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:15px}nav a{flex:none;padding-block:8px}
+.m{--c:var(--m);--ct:var(--mt)}.s{--c:var(--s);--ct:var(--st)}.d{--c:var(--d);--ct:var(--dt)}
+/* Table of contents: a section name, below it one line per rule with number, level in its colour and short title.
+   It stands at the top (.map) and in the floating panel (#jump-panel). */
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:32px 48px}
+.map h2{margin:0 0 4px}.map .contents>li{padding:0}
+.map details{margin:0}.map details[open]{padding-bottom:12px}.map summary{width:auto;padding:12px 0;font-size:inherit;color:var(--link)}.map summary .no{margin-left:6px;font-weight:400;white-space:nowrap}
+.contents,.contents ul{list-style:none;margin:0;padding:0}.contents>li{margin:0;padding:12px 0;border-top:1px solid var(--line)}
+.contents>li>a{font-weight:600}.contents li li{margin:0}
+.contents li li a{display:grid;grid-template-columns:42px 54px minmax(0,1fr);gap:0 10px;align-items:baseline;padding:4px 0;color:var(--ink);font-size:15px;line-height:1.4}
+.contents .lv{font-size:12.5px;padding:1px 0}
+/* The floating table of contents, as in the blog of konnek.de: top right below a menu, bottom right where space is short. */
+.jump{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column-reverse;align-items:flex-end;gap:8px}
+.jump[hidden],#jump-panel[hidden]{display:none}
+.jump button{display:grid;place-items:center;width:48px;height:48px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--bg);color:var(--focus);box-shadow:0 4px 24px rgba(46,58,140,.1)}
+.jump button:hover,.jump button[aria-expanded=true]{border-color:var(--focus)}
+#jump-panel{position:relative;width:min(400px,calc(100vw - 32px));max-height:60vh;overflow-y:auto;overscroll-behavior:contain;padding:16px;border:1px solid var(--line);border-radius:4px;background:var(--bg);box-shadow:0 6px 24px rgba(46,58,140,.12)}
+#jump-panel p{margin:0 0 8px;font-size:18px;font-weight:600}#jump-panel .contents+p{margin-top:16px}
+#jump-panel .contents>li{padding:8px 0}#jump-panel li a{font-size:14px}
+#jump-panel [aria-current]{background:var(--target);border-radius:3px;font-weight:600}
+@media(min-width:1150px){.jump{top:104px;right:32px;bottom:auto;flex-direction:column}#jump-panel{max-height:calc(100vh - 200px)}}
+.key{margin-block:22px 0}
+pre{overflow-x:auto}
 ul{padding-left:22px;margin-block:0 16px}li{margin-block:5px;overflow-wrap:anywhere}
 .rules{list-style:none;padding:0}.rules>li{display:grid;grid-template-columns:48px 70px minmax(0,1fr);gap:4px 14px;align-items:baseline;margin:0;padding:12px 0;border-top:1px solid var(--line)}
 .rules>li:target{background:var(--target)}
